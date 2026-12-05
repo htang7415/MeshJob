@@ -19,7 +19,7 @@ Clear the key in **Settings → Claude** to turn off Claude requests. Turning of
 
 Email access is read-only, and MeshJob reads only mail received after you connect. Each user supplies their own OAuth app, so there is no shared client or shared user limit. You can use an account different from the one signed in to Chrome.
 
-In **Settings → Email**, choose **Connect email** and pick your provider. The dialog shows provider-specific steps, direct links, and a copy button for the redirect URI. The URI depends on the extension ID of your installation. Use the URI displayed in the Chrome Web Store or ZIP version you are connecting.
+In **Settings → Email**, choose **Connect email** and pick your provider. The dialog shows provider-specific steps, direct links, and a copy button for the redirect URI. The URI depends on the extension ID of your installation. Use the URI displayed in the copy of MeshJob you are connecting.
 
 ### Gmail
 

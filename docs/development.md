@@ -32,10 +32,6 @@ gh release create "v${meshjob_version}" "$meshjob_zip" --title "MeshJob ${meshjo
 
 `scripts/build-directory.mjs` rebuilds `data/directory.json`, the bundled employer directory, from the public early-career lists and the catalog. Run it before a release.
 
-### Chrome Web Store
-
-Run `npm run build:store`. It writes the build to `dist-store/` and creates `MeshJob-<version>-store.zip` for upload. The store manifest omits the unpacked build’s public key. Chrome assigns the store ID and manages updates. Use the [permission justifications](store/permissions.md) and [privacy policy](../PRIVACY.md) in the store listing.
-
 ## Browser tests and benchmarks
 
 The end-to-end suite uses isolated Chromium profiles. It intercepts the employer hosts for all fill and submission fixtures. Set `MESHJOB_TEST_ROOT` to a writable scratch directory. Set `PLAYWRIGHT_BROWSERS_PATH` to a reusable browser cache if your environment has one.

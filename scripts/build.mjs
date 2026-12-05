@@ -11,14 +11,10 @@ import { BUNDLED_LEAD_ORIGINS } from '../src/priority-employers.js';
 const root=new URL('../',import.meta.url);
 const path=name=>new URL(name,root);
 const {version}=JSON.parse(await readFile(path('package.json'),'utf8'));
-const store=process.argv.includes('--store');
-let key;
-if(!store) {
-  key=process.env.MESHJOB_EXTENSION_PUBLIC_KEY || (await readFile(path('scripts/extension-public-key.txt'),'utf8')).trim();
-  if(!/^[A-Za-z0-9+/]+=*$/.test(key)) throw new Error('Provide a base64 extension public key.');
-}
-const out=resolve(process.env.MESHJOB_DIST||fileURLToPath(path(store?'dist-store':'dist')));
-const zipOutput=process.env.MESHJOB_ZIP||(store?fileURLToPath(path('MeshJob-'+version+'-store.zip')):null);
+const key=process.env.MESHJOB_EXTENSION_PUBLIC_KEY || (await readFile(path('scripts/extension-public-key.txt'),'utf8')).trim();
+if(!/^[A-Za-z0-9+/]+=*$/.test(key)) throw new Error('Provide a base64 extension public key.');
+const out=resolve(process.env.MESHJOB_DIST||fileURLToPath(path('dist')));
+const zipOutput=process.env.MESHJOB_ZIP||null;
 await mkdir(out,{recursive:true});
 await cp(path('assets'),out,{recursive:true});
 await Promise.all([
@@ -41,7 +37,7 @@ const notices=await Promise.all(licensePackages.map(async name=>{
 }));
 await writeFile(resolve(out,'THIRD_PARTY_NOTICES.txt'),notices.join('\n\n'+('-'.repeat(72))+'\n\n')+'\n');
 const manifest={
-  manifest_version:3,name:'MeshJob',version,...(store?{}:{key}),description:'Find jobs early, fill applications accurately, and track your search locally.',
+  manifest_version:3,name:'MeshJob',version,key,description:'Find jobs early, fill applications accurately, and track your search locally.',
   minimum_chrome_version:'120',permissions:['activeTab','scripting','storage','alarms','notifications','sidePanel','declarativeContent'],
   optional_permissions:['identity','webNavigation'],optional_host_permissions:['https://*/*'],
   host_permissions:[...ATS_ORIGINS,...LIST_ORIGINS,...PUBLIC_CAREER_INDEXES.map(source=>source.origin+'/*'),...ORACLE_BOARD_ORIGINS,...JIBE_BOARD_ORIGINS,...ATLASSIAN_BOARD_ORIGINS,...OFFICIAL_FEED_ORIGINS,...BUNDLED_LEAD_ORIGINS],
