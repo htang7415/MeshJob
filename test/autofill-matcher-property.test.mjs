@@ -99,6 +99,9 @@ test('P7: the Workday skills picker gets one search pass per step',()=>{
 test('Workday degrees recognize a named degree with a field of study',()=>{
   assert.equal(pickWorkdayDegree(['BS','MS','PhD'],'Master of Science in Computer Science',false,false),1);
   assert.equal(pickWorkdayDegree(['MS','MA','MBA'],'Master'),-1);
+  // An existing education row shows one saved value, not a partial list: "MS" is the profile's "Master".
+  assert.equal(pickWorkdayDegree(['MS'],'Master',false),0);
+  assert.equal(pickWorkdayDegree(['MS'],'Master',false,false),-1);
 });
 
 test('Workday allows one automatic skills retry only after a confirmed no-search attempt',()=>{

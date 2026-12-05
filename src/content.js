@@ -2340,7 +2340,7 @@ import { attachmentResult } from './attachment-result.js';
             populated.every(({row,node})=>{
               const shown=[readValue(node,row.type)];
               return workdayStudyField(row)?!!records[0].field&&pickWorkdayStudy(shown,records[0].field)===0:
-                workdayDegreeField(row)&&!!records[0].degree&&pickWorkdayDegree(shown,records[0].degree,false,false)===0;
+                workdayDegreeField(row)&&!!records[0].degree&&pickWorkdayDegree(shown,records[0].degree,false)===0;
             })) candidates=[0];
           if (candidates.length===1&&available.has(candidates[0])) {
             matched[index]=candidates[0];
