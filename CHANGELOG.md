@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Remove Chrome Web Store install and migration steps from the docs. MeshJob is distributed on GitHub.
 - Preserve meaningful punctuation in autofill choices such as `C++`, `C#` and `.NET`. Workday school lookups still recognize punctuation variants of the same campus.
 - Match Workday skill suffixes only when they are known descriptors or verified abbreviations and aliases. End searches when there are no results or the option count settles. Allow one automatic retry if the first attempt never started a search.
 - Fill a generic Workday degree level only when a complete list offers a single match at that level. Match named degrees that include a field of study.

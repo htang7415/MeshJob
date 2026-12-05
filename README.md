@@ -48,15 +48,6 @@ The MeshJob folder holds only program files. Your jobs, Tracker, profile and res
 
 MeshJob stores your data in Chrome and has no MeshJob account, server or telemetry. Optional integrations contact your email provider or Anthropic. [Privacy policy](PRIVACY.md)
 
-## Move to the Chrome Web Store version
-
-1. In your old MeshJob, open **Settings → Data → Download backup ZIP**.
-2. Install MeshJob from the Chrome Web Store. <!-- CWS link -->
-3. In the new MeshJob, open **Settings → Data → Import backup ZIP** and restore your backup.
-4. Set your Claude key again if you use Claude.
-5. If you use email, add the new redirect URI shown in **Settings → Email** to your OAuth client. Use **Authorized redirect URIs** on your Google Web application client or **Web** redirect URIs in Microsoft Entra. Then reconnect your mailbox.
-6. Check your restored data before removing the old unpacked MeshJob.
-
 ## More
 
 [Usage guide](docs/usage.md) · [Integrations](docs/integrations.md) · [Development](docs/development.md) · [MIT License](LICENSE)

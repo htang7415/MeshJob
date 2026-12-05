@@ -34,7 +34,7 @@ gh release create "v${meshjob_version}" "$meshjob_zip" --title "MeshJob ${meshjo
 
 ### Chrome Web Store
 
-Run `npm run build:store`. It writes the build to `dist-store/` and creates `MeshJob-<version>-store.zip` for upload. The store manifest omits the unpacked build’s public key. Chrome assigns the store ID and manages updates. Use the [permission justifications](store/permissions.md) and [privacy policy](../PRIVACY.md) in the store listing.
+MeshJob is distributed through GitHub and is not published on the Chrome Web Store. The store build is kept for a possible future listing. Run `npm run build:store`. It writes the build to `dist-store/` and creates `MeshJob-<version>-store.zip` for upload. The store manifest omits the unpacked build’s public key. Chrome assigns the store ID and manages updates. Use the [permission justifications](store/permissions.md) and [privacy policy](../PRIVACY.md) in the store listing.
 
 ## Browser tests and benchmarks
 
