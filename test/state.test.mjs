@@ -1673,6 +1673,31 @@ test('candidate batches take recent rows newest-first and fill remaining slots w
   assert.deepEqual(await readIds(),new Set([...recent,...old.slice(0,21),...moreRecent.slice(1)]));
 });
 
+test('jobs confirmed only by their posting page (career index, list lead) are scored instead of stuck in Scoring',async()=>{
+  const {backfillCandidates,POSTING_CHECK}=await import('../src/service.js');
+  const config=await updateSettings(current=>({...current,onboarded:true,autoMatch:true,preferences:{...current.preferences,titles:['Software Engineer'],seniority:[]}}));
+  const now=nowISO();
+  // Stored the way storeOfficialCareerPosting stores a Google Careers index job: only the posting-check member.
+  await db.jobs.add({id:'google-index',keys:['google:1'],urls:[],active:true,official:true,lead:true,company:'Google',
+    title:'Software Engineer, Core Query Optimization',location:'Kirkland, WA, USA',firstSeenAt:now,lastAbsentAt:now,updatedAt:now,
+    url:'https://www.google.com/about/careers/applications/jobs/results/1-software-engineer',careerIndexId:'careers:google',
+    members:{[POSTING_CHECK]:{active:true,official:true,key:'google:1',firstSeenAt:now}},sourceIds:[POSTING_CHECK],
+    jd:'Build query optimizers in C++.',jdHash:'google-jd',jdAt:now});
+  let scored=0;
+  const originalFetch=globalThis.fetch;
+  globalThis.chrome={permissions:{contains:async()=>true},storage:{local:{get:async()=>({claudeKey:'fixture-key'})}}};
+  globalThis.fetch=async()=>{scored++;return Response.json({usage:{input_tokens:3000,output_tokens:300},stop_reason:'end_turn',
+    content:[{type:'text',text:JSON.stringify({skills:80,experience:70,seniority:90,domain:60,strengths:[],gaps:[],confidence:'High',levels:[],minYears:null,visaAssessment:{status:'Unknown',refs:[]},countries:[]})}]});};
+  try {
+    assert.equal(await backfillCandidates(config,null),1);
+    await candidateBatch(config,null);
+  } finally {globalThis.fetch=originalFetch;delete globalThis.chrome;}
+  const job=await db.jobs.get('google-index');
+  assert.equal(scored,1);assert.ok(job.match?.score>0,'the stored description is scored');
+  assert.equal(await db.runtime.get('candidate:google-index'),undefined);
+  assert.equal(job.jd,'Build query optimizers in C++.','no board read replaces the description');
+  await db.jobs.delete('google-index');
+});
 test('postings on sites without an adapter are read by Claude through web fetch, then scored; closed search leads are dropped',async()=>{
   const {readPendingPostings}=await import('../src/service.js');
   const config=await updateSettings(current=>({...current,onboarded:true,autoMatch:true,preferences:{...current.preferences,titles:['Software Engineer'],seniority:[]}}));
@@ -3156,8 +3181,11 @@ test('Microsoft list leads and Claude results converge on one verified job per r
       {...row('https://www.metacareers.com/jobs/5000'),company_name:'Meta'}]);
     if(url===origin+'/robots.txt') return new Response('User-agent: *\nAllow: /careers');
     if(url==='https://api.anthropic.com/v1/messages') {
-      searches++;
       const input=JSON.parse(JSON.parse(options.body).messages[0].content);
+      // A verified job is then scored from its stored description; only searches count here.
+      if(!input.targetEmployers) return Response.json({usage:{input_tokens:800,output_tokens:200},stop_reason:'end_turn',content:[{type:'text',text:JSON.stringify(
+        {skills:60,experience:60,seniority:60,domain:60,strengths:[],gaps:[],confidence:'High',levels:[],minYears:null,visaAssessment:{status:'Unknown',refs:[]},countries:[]})}]});
+      searches++;
       assert.ok(input.targetEmployers.includes('Microsoft'));
       const jobs=[other,other+'?utm_source=duplicate',official,'https://jobright.ai/jobs/info/65c1adb4339265c1adb43392',
         'https://other.example/jobs/1005'].map(url=>({url,title,company:'Microsoft',location:'Seattle, WA, United States',evidence:'Search result'}));

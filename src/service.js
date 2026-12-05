@@ -547,17 +547,20 @@ export async function candidateBatch(config,generation,onlySource) {
           const current=await db.runtime.get(pending.id);
           if(current?.createdAt===pending.createdAt) await db.runtime.delete(pending.id);
         });
-        if(!source?.enabled||!job?.active||!job.official||job.identityReview||job.updatedAt!==pending.item.updatedAt&&pending.item.updatedAt||
+        // A job confirmed only by its own posting page (career index, list or search lead) has no board to read;
+        // its description is already stored, so it goes straight to scoring.
+        const postingOnly=pending.sourceId===POSTING_CHECK;
+        if(!(postingOnly?job?.jd:source?.enabled)||!job?.active||!job.official||job.identityReview||job.updatedAt!==pending.item.updatedAt&&pending.item.updatedAt||
           usStatus(job)==='non-us'&&!await isKeptJob(job)) {
           await remove();continue;
         }
         let candidate=job;
         try {
-          candidate=await candidateDetails({job,item:pending.item},source,{config,generation,signal:run.signal,
+          if(!postingOnly) candidate=await candidateDetails({job,item:pending.item},source,{config,generation,signal:run.signal,
             fetcher:scopedFetch(generation,run.signal,source.origin)});
           if(!candidate) {await remove();continue;}
           if(provider?.readScreening) candidate=await completeScreening(candidate,config,provider,generation);
-          if(generation!=null&&pending.newJob) await directAlert(candidate,source,config,generation,run.signal);
+          if(generation!=null&&pending.newJob&&!postingOnly) await directAlert(candidate,source,config,generation,run.signal);
         } catch(error) {
           if(run.signal.aborted) throw error;
           await guarded(generation,[db.jobs,db.runtime],async()=>{
