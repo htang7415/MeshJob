@@ -5,7 +5,7 @@ import { join,resolve } from 'node:path';
 import { chromium } from 'playwright-core';
 import { openChrome } from '../scripts/chrome-cdp.mjs';
 import { percentile } from '../src/stats.js';
-import { usStatus } from '../src/domain.js';
+import { AMAZON_PORTAL_HOST, usStatus } from '../src/domain.js';
 import { CATALOG } from '../src/catalog.js';
 import { fakeProfile,fakeResume,fixtureUrls,groupedWorkdaySources,smartRecruitersHistoryHtml,smartRecruitersOneClickHtml,
   smartRecruitersScreeningHtml,smartRecruitersScreeningLabels,workableHistoryHtml } from './fixtures/ats-autofill.mjs';
@@ -457,6 +457,32 @@ test('Amazon applications leave Discover after a tracked submit or manual confir
     await marked.getByText('Applied',{exact:true}).waitFor();
     const localDate=await dashboard.evaluate(()=>new Date('2026-11-29T09:30').toISOString());
     assert.equal(await marked.locator('time').getAttribute('datetime'),localDate);
+  } finally {await close();}
+});
+// Real-world bug (2026-12-05): Amazon's form submits on account.amazon.jobs, which MeshJob never saw.
+test('Amazon portal success page tracks the listed job as applied without a tracked submit click',async()=>{
+  const {context,dashboard,close}=await contextFor(baseDist,'amazon-portal');
+  const req='90000140', url='https://www.amazon.jobs/en/jobs/'+req+'/software-development-engineer-neuron-graph-compiler';
+  const title='Software Development Engineer, Neuron Graph Compiler', at=new Date().toISOString();
+  const success='https://account.amazon.jobs/en-US/applicant/jobs/'+req+'/summary?result=success';
+  const card=dashboard.locator('.job-row').filter({has:dashboard.locator('a[href="'+url+'"]')});
+  try {
+    await rpc(dashboard,'settings:update',{config:defaultConfig});
+    await rpc(dashboard,'mode:set',{mode:'Paused'});
+    await putInStore(dashboard,'jobs',{id:'neuron',title,url,urls:[url],keys:['amazon-jobs:'+req],company:'Amazon',active:true,official:true,
+      firstSeenAt:at,postedAt:at,location:'Seattle, WA'});
+    await dashboard.reload();
+    await card.waitFor();
+    for(const target of [success,success.replace('result=success','result=pending')]) await context.route(target,route=>route.fulfill({contentType:'text/html',
+      body:'<title>Thank you for your application | Amazon.jobs</title><h1>Thank you for your application</h1>'}));
+    const portal=await context.newPage();
+    await portal.goto(success.replace('result=success','result=pending'));
+    await portal.waitForTimeout(800);
+    assert.equal(await card.count(),1);
+    await portal.goto(success);
+    await card.waitFor({state:'hidden'});
+    await dashboard.getByRole('link',{name:'Tracker',exact:true}).click();
+    await dashboard.getByRole('row').filter({hasText:title}).getByText('Applied',{exact:true}).waitFor();
   } finally {await close();}
 });
 test('Comeet fills a verified iframe and tracks a manually submitted application',async()=>{
@@ -1531,7 +1557,9 @@ test('fresh production build runs with only job-site host grants and no credenti
     const grantedHosts=new Set((permissions.origins??[]).filter(origin=>!origin.startsWith('chrome-extension://'))
       .map(origin=>origin.replace(/^(https:\/\/[^/]+)\/.*$/,'$1/*')));
     const bundledHosts=new Set([...ATS_ORIGINS,...LIST_ORIGINS,...PUBLIC_CAREER_INDEXES.map(row=>row.origin+'/*'),
-      ...ORACLE_BOARD_ORIGINS,...JIBE_BOARD_ORIGINS,...ATLASSIAN_BOARD_ORIGINS,...OFFICIAL_FEED_ORIGINS,...BUNDLED_LEAD_ORIGINS]);
+      ...ORACLE_BOARD_ORIGINS,...JIBE_BOARD_ORIGINS,...ATLASSIAN_BOARD_ORIGINS,...OFFICIAL_FEED_ORIGINS,...BUNDLED_LEAD_ORIGINS,
+      // Amazon's applicant portal, only for its submit success page.
+      'https://'+AMAZON_PORTAL_HOST+'/*']);
     assert.deepEqual([...grantedHosts].sort(),[...bundledHosts].sort(),JSON.stringify(permissions));
     await dashboard.getByRole('searchbox',{name:'Search roles or companies'}).waitFor();
     assert.equal(await dashboard.getByRole('button',{name:'Set up discovery'}).count(),0);

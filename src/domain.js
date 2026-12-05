@@ -166,6 +166,15 @@ export function amazonPosting(value) {
   return id ? {id,key:'amazon-jobs:'+id,application:!!application} : null;
 }
 
+// Amazon's applicant portal lands on this page after a submit: /en-US/applicant/jobs/<id>/summary?result=success.
+export const AMAZON_PORTAL_HOST='account.amazon.jobs';
+export function amazonSubmitted(value) {
+  const url=publicUrl(value);
+  if(url?.hostname!==AMAZON_PORTAL_HOST || url.searchParams.get('result')!=='success') return null;
+  const id=/^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?applicant\/jobs\/(\d{5,12})\/summary\/?$/i.exec(url.pathname)?.[1];
+  return id ? {id,key:'amazon-jobs:'+id} : null;
+}
+
 export function comeetPosting(value) {
   const url=publicUrl(value);
   if(!url) return null;
