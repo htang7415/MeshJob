@@ -323,6 +323,9 @@ export const smartRecruitersScreeningLabels={
   referral:'If you were referred, who referred you?',
   consent:'You declare that you have read and understand the privacy notice of Fixture Engineering.'
 };
+// SmartRecruiters Wabtec page 2 race menu.
+export const smartRecruitersRaceEntries=[[1,'American Indian or Alaska Native'],[2,'Asian'],[0,'Black or African American'],
+  [3,'Hispanic or Latino'],[7,'Native Hawaiian or Other Pacific Islander'],[5,'Two or More Races'],[6,'Prefer not to answer']];
 export const smartRecruitersScreeningHtml=`<!doctype html><h1>Engineer</h1>
   <style>spl-radio-group,spl-radio,spl-input,spl-checkbox,spl-autocomplete,spl-select-option{display:block}</style>
   <oc-screening-questions><h2>Preliminary questions</h2><oc-screening-questions-form><spl-form id="question-form-1">
@@ -370,8 +373,7 @@ export const smartRecruitersScreeningHtml=`<!doctype html><h1>Engineer</h1>
     }
     for(const host of document.querySelectorAll('spl-autocomplete')) {
       const race=host.dataset.test.includes('ethnicity');
-      const entries=race?[[1,'American Indian or Alaska Native'],[2,'Asian'],[0,'Black or African American'],
-        [3,'Hispanic or Latino'],[7,'Native Hawaiian or Other Pacific Islander'],[5,'Two or More Races'],[6,'Prefer not to answer']]:
+      const entries=race?${JSON.stringify(smartRecruitersRaceEntries)}:
         [[0,'Male'],[1,'Female'],[2,'Prefer not to answer']];
       const root=mount(host,'<spl-input></spl-input><div slot="menu" id="suggestions" role="listbox" hidden></div>');
       const input=mount(root.firstElementChild,'<input role="combobox" aria-controls="suggestions" placeholder="'+host.getAttribute('placeholder')+'">').firstElementChild;
@@ -1013,3 +1015,168 @@ export const workableSubmitFixture={
   <label for="email">Email</label><input id="email" name="email" type="email" required>
   <button data-ui="apply-button" type="submit">Submit application</button></form></main></div>`
 };
+
+function mountWorkableHistory() {
+  const state=window.workableHistoryFixture={
+    saved:{experience:[{title:'Test Engineer',company:'Imported Studio'}],education:[{school:'Fixture University',degree:'Certificate'}]},
+    added:{experience:0,education:0},cancelled:0,submissions:0,cookieClicks:0,fileChanges:0
+  };
+  const select=value=>document.querySelector(value);
+  const form=select('form');
+  const addButtons=[...form.querySelectorAll('button[data-ui="add-section"]')];
+  form.addEventListener('submit',event=>{event.preventDefault();state.submissions++;});
+  form.addEventListener('change',event=>{
+    const input=event.target;
+    if(input.type!=='file') return;
+    state.fileChanges++;
+    if(input.dataset.ui==='resume') select('[data-ui="resume-filename"]').textContent=input.files[0]?.name??'';
+  });
+  select('[data-ui="cookie-consent"]').addEventListener('click',()=>state.cookieClicks++);
+
+  function card(kind,record) {
+    const item=document.createElement('li');
+    item.innerHTML='<div data-ui="group"><dl data-ui="date-range"><dt>Period</dt><dd data-ui="period"></dd></dl>'+
+      (location.hash==='#icons'?'<div><a data-ui="edit-section" title="Edit" tabindex="0" role="button"></a><a data-ui="remove-section" title="Delete" tabindex="0" role="button"></a></div></div>':
+        '<button data-ui="section-actions" type="button" aria-haspopup="true" aria-expanded="false"></button></div>');
+    const group=item.firstElementChild;
+    const name=record.title??record.school;
+    // Narrow layouts show an options menu; wide layouts show edit and delete icons.
+    if(location.hash==='#icons') {
+      group.querySelector('[data-ui="edit-section"]').setAttribute('aria-label','Edit '+name);
+      group.querySelector('[data-ui="remove-section"]').setAttribute('aria-label','Delete '+name);
+    } else group.querySelector('button').setAttribute('aria-label','Options for '+name);
+    for(const key of ['title','company','school','field_of_study','degree']) {
+      if(!record[key]) continue;
+      const definition=document.createElement('dl');
+      definition.innerHTML='<dt></dt><dd><span></span></dd>';
+      definition.querySelector('dt').textContent=key;
+      definition.querySelector('dd').dataset.ui=key;
+      definition.querySelector('span').textContent=record[key];
+      group.prepend(definition);
+    }
+    const month=value=>{
+      const [month,year]=value.split('/');
+      return new Date(Date.UTC(Number(year),Number(month)-1,1)).toLocaleString('en-US',{month:'long',year:'numeric',timeZone:'UTC'});
+    };
+    if(record.start_date) group.querySelector('[data-ui="period"]').textContent=month(record.start_date)+
+      (record.current?' - Present':record.end_date?' - '+month(record.end_date):'');
+    select('[data-ui="'+kind+'"] ul').append(item);
+  }
+
+  function open(kind) {
+    state.added[kind]++;
+    for(const button of addButtons) {
+      button.disabled=true;
+      button.setAttribute('aria-disabled','true');
+    }
+    const experience=kind==='experience';
+    const name=experience?'title':'school';
+    const input=(key,label,attributes='')=>'<label><span id="'+key+'_label">'+label+'</span>'+
+      '<input type="text" id="'+key+'" name="'+key+'" aria-labelledby="'+key+'_label" '+attributes+'></label>';
+    const date='inputmode="tel" placeholder="MM/YYYY"';
+    const item=document.createElement('li');
+    item.innerHTML='<div data-ui="editor">'+input(name,experience?'Title':'School','required aria-required="true"')+
+      (experience?input('company','Company')+input('industry','Industry')+
+        '<label><span id="summary_label">Summary</span><textarea id="summary" name="summary" aria-labelledby="summary_label"></textarea></label>':
+        input('field_of_study','Field of study')+input('degree','Degree'))+
+      input('start_date','Start date',date)+input('end_date','End date',date)+
+      (experience?'<label><div id="current" role="checkbox" aria-checked="false" aria-labelledby="checkbox_label_current" tabindex="0">'+
+        '<input type="checkbox" name="current" tabindex="-1" aria-hidden="true"></div><span id="checkbox_label_current">I currently work here</span></label>':'')+
+      '<div role="alert" hidden></div><button data-ui="save-section" type="button">Update</button>'+
+      '<button data-ui="cancel-section" type="button">Cancel</button></div>';
+    const field=id=>item.querySelector('#'+id);
+    const dates={start_date:'',end_date:''};
+    for(const key of Object.keys(dates)) {
+      const control=field(key);
+      let value='',caret=0,editing=false,insertion;
+      control.addEventListener('focusin',()=>{editing=true;});
+      control.addEventListener('beforeinput',event=>{
+        insertion=undefined;
+        if(!editing||event.inputType!=='insertText'||!/^\d$/.test(event.data)) return;
+        const start=control.selectionStart,end=control.selectionEnd;
+        insertion={digit:event.data,value:value.slice(0,start)+event.data+value.slice(end),caret:start+1};
+      });
+      control.addEventListener('input',event=>{
+        if(insertion&&event.inputType==='insertText'&&event.data===insertion.digit&&
+          control.value===insertion.value&&control.selectionStart===insertion.caret&&control.selectionEnd===insertion.caret) {
+          const digits=control.value.replace(/\D/g,'');
+          if(digits.length<=6) {
+            const digitCaret=control.value.slice(0,insertion.caret).replace(/\D/g,'').length;
+            value=digits.replace(/^(\d{2})/,'$1/');
+            caret=digitCaret+(digitCaret>=2?1:0);
+          }
+        }
+        insertion=undefined;
+        control.value=value;
+        control.setSelectionRange(caret,caret);
+      });
+      control.addEventListener('focusout',()=>{
+        editing=false;
+        insertion=undefined;
+        dates[key]=value;
+        control.value=value.replace(/^0([1-9]\/\d{4})$/,'$1');
+      });
+    }
+    const checkbox=item.querySelector('input[name="current"]');
+    checkbox?.addEventListener('change',()=>{
+      field('current').setAttribute('aria-checked',String(checkbox.checked));
+      field('end_date').disabled=checkbox.checked;
+    });
+    const close=()=>{
+      item.remove();
+      for(const button of addButtons) {
+        button.disabled=false;
+        button.removeAttribute('aria-disabled');
+      }
+    };
+    item.querySelector('[data-ui="cancel-section"]').onclick=()=>{state.cancelled++;close();};
+    item.querySelector('[data-ui="save-section"]').onclick=()=>{
+      const error=item.querySelector('[role="alert"]');
+      const monthOrder=value=>value.slice(3)+value.slice(0,2);
+      const message=!field(name).value?name+' is required.':
+        Object.values(dates).some(value=>value&&!/^(0[1-9]|1[0-2])\/\d{4}$/.test(value))?'Use MM/YYYY.':
+        dates.start_date&&dates.end_date&&monthOrder(dates.end_date)<monthOrder(dates.start_date)?'End date must be after start date.':'';
+      if(message) {
+        error.textContent=message;
+        error.hidden=false;
+        return;
+      }
+      const record={...Object.fromEntries([...item.querySelectorAll('input[type="text"]:not([inputmode]),textarea')].map(node=>[node.name,node.value])),...dates};
+      if(experience) record.current=checkbox.checked;
+      // Workable re-enables Add and renders the card after updating form state.
+      setTimeout(()=>{state.saved[kind].push(record);card(kind,record);close();},25);
+    };
+    select('[data-ui="'+kind+'"] ul').append(item);
+  }
+  for(const kind of ['experience','education']) {
+    for(const record of state.saved[kind]) card(kind,record);
+    select('[data-ui="'+kind+'"] button[data-ui="add-section"]').onclick=()=>open(kind);
+  }
+}
+
+export const workableHistoryHtml=`<!doctype html><html lang="en"><meta charset="utf-8"><title>Test Engineer - Fixture AI - Application</title>
+  <header role="banner"><a data-ui="company-logo"><img alt="Fixture AI" src="data:,"></a><h1 data-ui="job-title">Test Engineer</h1></header>
+  <main><form data-ui="application-form"><section data-ui="section"><h2>Profile</h2><div data-ui="section-fields">
+    <div><strong id="avatar_label">Photo</strong> <small>(Optional)</small><div data-role="dropzone">
+      <label id="avatar_description" for="avatar">Choose file</label>
+      <input type="file" data-ui="avatar" id="avatar" aria-labelledby="avatar_label avatar_description" accept=".jpg,.jpeg,.gif,.png,image/jpeg,image/gif,image/png">
+    </div></div>
+    <div data-ui="education"><p>Education <small>(Optional)</small></p><button data-ui="add-section" aria-label="Add Education" type="button">+ Add</button><ul></ul></div>
+    <div data-ui="experience"><p>Experience <small>(Optional)</small></p><button data-ui="add-section" aria-label="Add Experience" type="button">+ Add</button><ul></ul></div>
+    <label><strong id="summary_label">Summary</strong> <small>(Optional)</small>
+      <textarea id="summary" data-ui="summary" name="summary" aria-labelledby="summary_label" aria-required="false"></textarea>
+    </label>
+    <div>* <strong id="resume_label">Resume</strong><div data-role="dropzone">
+      <label id="resume_description" for="resume">Choose file</label>
+      <input type="file" data-ui="resume" id="resume" aria-labelledby="resume_label resume_description"
+        accept=".pdf,.doc,.docx,.odt,.rtf,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.oasis.opendocument.text,application/rtf" required>
+      <span data-ui="resume-filename"></span>
+    </div></div>
+  </div></section><section data-ui="section"><h2>Details</h2><div data-ui="section-fields">
+    <label><strong id="cover_letter_label">Cover letter</strong> <small>(Optional)</small>
+      <textarea id="cover_letter" data-ui="cover_letter" name="cover_letter" aria-labelledby="cover_letter_label" aria-required="false" maxlength="200000"></textarea>
+    </label>
+  </div></section><button data-ui="apply-button" type="submit">Submit application</button></form></main>
+  <div data-ui="cookie-consent" role="dialog" aria-modal="true" aria-label="Cookie Consent" style="position:fixed;inset:0;background:#fff8">
+    <button type="button" data-ui="cookie-consent-accept">Accept all</button>
+  </div><script>(${mountWorkableHistory})();</script>`;

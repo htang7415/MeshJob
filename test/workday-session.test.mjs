@@ -108,7 +108,7 @@ test('Workday dispatches a single focusout when native blur is silent or emits o
       assert.equal(event.composed,true);
       events.push('focusout');
     });
-    const commit=contentFunction('function commitWorkdayInput(', 'function typeWorkdayInput(',{doc,Event,FocusEvent});
+    const commit=contentFunction('function commitTextInput(', 'function typeWorkdayInput(',{doc,Event,FocusEvent});
     commit(node);
     assert.deepEqual(events,['change','native blur called','blur','focusout']);
   }
