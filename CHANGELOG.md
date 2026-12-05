@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Preserve meaningful punctuation in autofill choices such as `C++`, `C#` and `.NET`. Workday school lookups still recognize punctuation variants of the same campus.
+- Match Workday skill suffixes only when they are known descriptors or verified abbreviations and aliases. End searches when there are no results or the option count settles. Allow one automatic retry if the first attempt never started a search.
+- Fill a generic Workday degree level only when a complete list offers a single match at that level. Match named degrees that include a field of study.
+- Keep year-based Workday requisitions such as `REQ2024-01` and `REQ2024-02` distinct while preserving matches for applied jobs with older keys.
+
 ## 0.0.2
 
 - Recognize Workday skill names with parenthetical abbreviations or descriptions, preserve spelling in searches, and search the skills picker once per automatic step fill.
@@ -7,7 +14,7 @@
 - Treat options with the same text after punctuation and case normalization (a school listed several times) as one choice.
 - Keep Workday requisitions such as `REQ-2024-01` and `REQ-2024-02` separate in Discover and Tracker while preserving matches for applied jobs in older records.
 - Show the stored filename for an external resume in the Side Panel instead of "No resume".
-- Rerun the conservative board-name company repair once for profiles that already ran the 1.5.8 repair, so raw board names such as `affirm` become the linked employer name; typed names are never replaced.
+- Rerun the board-slug company repair once for profiles that already ran the 1.5.8 repair. Only names identical to the board slug are replaced with the linked employer name.
 - Remove six unused discovery, benchmarking, and verification scripts.
 
 ## 0.0.1
