@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Score jobs confirmed only by their own posting page (Google and Amazon career indexes, Microsoft, Netflix and other list or search leads). They used to stay on "Scoring…" because the score queue looked for a job board they do not have; now their stored description is scored within about 10 minutes.
 - Fill and save missing experience and education entries on Workable applications, including masked dates and current roles, without duplicating saved entries. Name the field when Workable fails to keep a value. Attach the selected resume and fill the optional summary from the profile.
 - Fill profile links with parenthetical URL hints and use the combined U.S. sponsorship answer when Workable asks whether a candidate needs work authorization.
 - Update saved Workday relatives and relationship answers when the prompt uses a variant of the hiring employer’s name.
