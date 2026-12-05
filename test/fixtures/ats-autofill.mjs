@@ -121,24 +121,32 @@ function mountSmartRecruitersHistory() {
     const host=append(root,'spl-autocomplete',{'data-test':test,label});
     if(custom) host.setAttribute('allowcustomvalues','');
     const id='fixture-menu-'+(++nextId);
-    const shadow=render(host,'<spl-input></spl-input><div id="'+id+'" role="listbox" hidden></div>');
+    const shadow=render(host,'<spl-input></spl-input><div slot="menu" id="'+id+'" role="listbox" hidden></div>');
     const list=shadow.getElementById(id);
     const input=render(shadow.querySelector('spl-input'),'<input role="combobox" aria-controls="'+id+'" aria-autocomplete="'+
       (custom?'both':'list')+'" aria-label="'+label+'" aria-required="'+required+'">').querySelector('input');
-    let selected='', timer;
+    let timer;
     input.addEventListener('input',()=>{
       clearTimeout(timer);
-      selected='';
+      host.removeAttribute('value');
       list.hidden=true;
-      const query=input.value.toLowerCase();
+      const typed=input.value.trim();
+      const query=typed.toLowerCase().replace(/\s+/g,' ');
       timer=setTimeout(()=>{
         list.replaceChildren();
-        for(const name of options.filter(name=>query&&name.toLowerCase().startsWith(query))) {
-          const item=append(list,'spl-dropdown-item');
-          item.textContent=name;
-          const option=render(item,'<div role="option"><slot></slot></div>').firstElementChild;
-          option.addEventListener('click',()=>{
-            input.value=selected=name;
+        const matches=options.filter(([name])=>query&&name.toLowerCase().replace(/\s+/g,' ').startsWith(query));
+        if(custom&&typed) matches.unshift([typed,'#spl-custom-option']);
+        for(const [name,value=name,disabled=false] of matches) {
+          const option=append(list,'spl-select-option',{value});
+          append(option,'spl-truncate').textContent=name;
+          if(value==='#spl-custom-option') append(option,'div',{class:'c-spl-autocomplete-default-option'}).textContent=name;
+          const item=render(option,'<spl-dropdown-item><slot></slot></spl-dropdown-item>').firstElementChild;
+          const target=render(item,'<div class="c-spl-dropdown-item" role="option" aria-disabled="'+disabled+
+            '" aria-selected="false"><slot></slot></div>').firstElementChild;
+          target.addEventListener('click',()=>{
+            if(disabled) return;
+            input.value=name;
+            host.setAttribute('value',value==='#spl-custom-option'?typed:value);
             list.hidden=true;
           });
         }
@@ -147,11 +155,9 @@ function mountSmartRecruitersHistory() {
     });
     input.addEventListener('blur',()=>{
       clearTimeout(timer);
-      if(custom&&!selected) selected=input.value;
-      input.value=selected;
       list.hidden=true;
     });
-    return ()=>selected;
+    return ()=>host.getAttribute('value')??'';
   };
   const button=(root,test,label,action)=>{
     const wrap=append(root,'oc-button',{'data-test':test});
@@ -186,7 +192,9 @@ function mountSmartRecruitersHistory() {
     return ()=>selected;
   };
   const personal=document.querySelector('form');
-  const city=autocomplete(personal,'location-autocomplete','City',{options:['Chicago, Colorado, United States','Chicago, Illinois, United States'],required:true});
+  const cities=[['Chicago, Colorado, United States'],['Chicago, Illinois, United States','disabled-chicago-il',true],
+    ['Chicago, Illinois, United States','chicago-il']];
+  const city=autocomplete(personal,'location-autocomplete','City',{options:cities,required:true});
   const phone=append(personal,'spl-phone-field');
   const country=render(phone,'<spl-select value="CA"></spl-select>').firstElementChild;
   const phoneRoot=render(country,`<button type="button" role="combobox" aria-label="Country code"
@@ -225,7 +233,7 @@ function mountSmartRecruitersHistory() {
       if(section.querySelector('oc-'+kind+'-edit-form')) throw new Error('Another editor is already open.');
       const entry=append(section,'oc-'+kind+'-entry');
       const form=append(entry,'oc-'+kind+'-edit-form');
-      const combo=(test,label,options=[],custom=true)=>autocomplete(form,test,label,{options,custom});
+      const combo=(test,label,options=[],custom=true)=>autocomplete(form,test,label,{options,custom,required:custom});
       const field=(test,label,host,tag='input')=>{
         const wrapper=append(form,'div',{'data-test':kind+'-'+test});
         const node=render(append(wrapper,host),tag==='textarea'?'<textarea></textarea>':'<input>').firstElementChild;
@@ -233,12 +241,12 @@ function mountSmartRecruitersHistory() {
         return ()=>node.value;
       };
       const fields=experience?{
-        title:combo('job-title-autocomplete','Title',['Test Engineer']),
-        employer:combo('company-autocomplete','Company'),
-        location:combo('location-autocomplete','Office location',['Chicago, Illinois, United States','Chicago, Colorado, United States'],false),
+        title:combo('job-title-autocomplete','Title',[['TEST  ENGINEER','TEST ENGINEER']]),
+        employer:combo('company-autocomplete','Company',[['Fixture Engineering']]),
+        location:combo('location-autocomplete','Office location',cities,false),
         description:field('description','Description','spl-textarea','textarea')
       }:{
-        school:combo('institution-autocomplete','Institution',['Fixture University']),
+        school:combo('institution-autocomplete','Institution',[['Fixture University']]),
         field:field('major','Major','spl-input'),
         degree:field('degree','Degree','spl-input')
       };
@@ -250,9 +258,11 @@ function mountSmartRecruitersHistory() {
       button(form,kind+'-cancel','Cancel adding '+kind+' entry',()=>{state.cancelled++;entry.remove();});
       button(form,kind+'-save','Save '+kind+' entry',()=>{
         const values=Object.fromEntries(Object.entries(fields).map(([key,read])=>[key,read()]));
+        const required=experience?[[values.title,'Title is required'],[values.employer,'Company is required'],
+          [!values.description.includes(';'),'This field cannot contain following characters: ;']]:
+          [[values.school,'Please provide institution']];
         if(!check([[city(),'City is required'],[country.getAttribute('value')==='US','Select the US country code'],
-          [email()&&email()===confirm(),'Confirm your email'],
-          [experience?values.title:values.school,'Entry name is required'],
+          [email()&&email()===confirm(),'Confirm your email'],...required,
           [!experience||values.start,'From is required'],[!experience||values.current||values.end,'To is required']])) return;
         setTimeout(()=>{card(entry,values);state.saved[kind].push(values);},45);
       });

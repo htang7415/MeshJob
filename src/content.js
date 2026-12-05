@@ -148,6 +148,7 @@ import { attachmentResult } from './attachment-result.js';
   const shadowHost=node=>node.getRootNode()?.host;
   const smartOneClick=()=>providerOf()==='smartrecruiters'&&/^\/oneclick-ui\/company\/[^/]+\/publication\/[^/]+/i.test(location.pathname);
   const smartHistoryEditors='oc-experience-edit-form,oc-education-edit-form';
+  const smartAutocompleteValue=host=>trim(host?.value)||trim(host?.getAttribute('value'));
   function composedClosest(node,selector) {
     for(let part=node;part;part=shadowHost(part)) {
       const found=part.closest(selector);
@@ -155,6 +156,7 @@ import { attachmentResult } from './attachment-result.js';
     }
     return null;
   }
+  const smartAutocomplete=node=>smartOneClick()&&composedClosest(node,'spl-autocomplete');
   const smartPhoneSelect=node=>{
     // The country select sits in the phone field's shadow root, so a descendant selector cannot match it.
     const select=composedClosest(node,'spl-select');
@@ -557,6 +559,8 @@ import { attachmentResult } from './attachment-result.js';
     return PLACEHOLDER_TEXT.test(value)?'':value;
   }
   function valueExists(node,type) {
+    const autocomplete=type==='combobox'&&smartAutocomplete(node);
+    if(autocomplete) return !!smartAutocompleteValue(autocomplete);
     if (type==='skill-picker') return selectedSkills(skillPicker(node)).length>0;
     if (type==='prompt') return promptSelected(node).length>0;
     if (type==='radio') {
@@ -723,6 +727,8 @@ import { attachmentResult } from './attachment-result.js';
     return true;
   }
   function readValue(node,type) {
+    const autocomplete=type==='combobox'&&smartAutocomplete(node);
+    if(autocomplete) return smartAutocompleteValue(autocomplete);
     if(smartOneClick()&&type==='combobox'&&node.tagName==='BUTTON') {
       const select=smartPhoneSelect(node);
       if(select) return select.value??select.getAttribute('value')??'';
@@ -2070,42 +2076,45 @@ import { attachmentResult } from './attachment-result.js';
   }
   async function fillSmartAutocomplete(node,host,value,active,place) {
     const custom=host.hasAttribute('allowcustomvalues');
+    const customValue='#spl-custom-option';
     const query=custom?value:value.split(',')[0].trim();
+    const sameText=(left,right)=>trim(left).toLowerCase()===trim(right).toLowerCase();
     const menu=()=>host.shadowRoot?.getElementById(node.getAttribute('aria-controls'));
     const match=()=>{
       const list=menu();
       if(!visible(list)||list.getAttribute('role')!=='listbox') return null;
-      const options=[...list.querySelectorAll('[role="option"],spl-dropdown-item')].filter(option=>
-        visible(option)&&!option.matches('[disabled],[aria-disabled="true"]')&&
-        !option.shadowRoot?.querySelector('[role="option"][aria-disabled="true"]'));
-      const labels=options.map(option=>trim(option.getAttribute('aria-label')||option.textContent));
+      const options=[...list.querySelectorAll(':scope > spl-select-option')].flatMap(option=>{
+        const target=option.shadowRoot?.querySelector('spl-dropdown-item')?.shadowRoot?.querySelector('[role="option"]')??option;
+        if(!visible(target)||option.matches(COMPONENT_DISABLED)||target.matches(COMPONENT_DISABLED)) return [];
+        return [{target,value:option.getAttribute('value'),label:trim((option.querySelector('spl-truncate')??option).textContent)}];
+      });
+      const real=options.filter(option=>option.value&&option.value!==customValue);
+      if(custom) return real.find(option=>sameText(option.label,value))??options.find(option=>option.value===customValue);
       const city=normalized(query);
-      const local=labels.map(label=>label.split(',').map(normalized));
-      const inCity=local.flatMap((parts,index)=>parts[0]===city?[index]:[]);
       const region=normalized(place?.region||value.split(',')[1]);
-      const inRegion=region?inCity.filter(index=>local[index].slice(1).some(part=>
-        part===region||pickRegionOption([part],region)===0)):[];
-      const exact=labels.findIndex(label=>normalized(label)===normalized(value));
-      const index=exact>=0?exact:custom?-1:inRegion.length===1?inRegion[0]:
-        !region&&inCity.length===1?inCity[0]:-1;
-      return index<0?null:{option:options[index],label:labels[index]};
+      const local=real.filter(({label})=>{
+        const [name,...parts]=label.split(',').map(normalized);
+        return name===city&&(!region||parts.some(part=>part===region||pickRegionOption([part],region)===0));
+      });
+      return local.find(option=>sameText(option.label,value))??(local.length===1?local[0]:null);
     };
     node.focus();
     setNative(node,query,'value',false);
     const found=await waitingFor(()=>!active()||match(),1800);
     if(!active()||!node.isConnected) return ()=>false;
-    if(found) {
-      const target=found.option.shadowRoot?.querySelector('[role="option"]')??found.option;
-      if(!safeClick(target,true)) throw new Error('The suggestion could not be selected.');
-    } else if(!custom) {
-      setNative(node,'','value',false);
+    if(!found) {
+      if(!custom) setNative(node,'','value',false);
       blurSmartInput(node);
-      throw new Error('No matching location suggestion.');
+      throw new Error(custom?'No matching or custom suggestion.':'No matching location suggestion.');
     }
-    blurSmartInput(node);
-    const verify=()=>node.isConnected&&!visible(menu())&&!!trim(node.value)&&!rejected(node,{})&&
-      [found?.label,value,query].some(label=>label&&normalized(label)===normalized(node.value));
+    if(!safeClick(found.target,true)) throw new Error('The suggestion could not be selected.');
+    const expected=found.value===customValue?query:found.value;
+    const verify=()=>{
+      const committed=smartAutocompleteValue(host);
+      return node.isConnected&&!!committed&&sameText(committed,expected)&&!rejected(node,{});
+    };
     await waitingFor(()=>!active()||verify(),600);
+    if(active()&&node.isConnected) blurSmartInput(node);
     return verify;
   }
   async function fillSmartPhoneCountry(node,select,entry,active) {
@@ -2190,15 +2199,15 @@ import { attachmentResult } from './attachment-result.js';
           if(!combo(identity[requiredKey])||!compatible(record)) throw new Error('Review the open entry before filling this section.');
           const retained=[];
           for(const [key,test] of Object.entries(identity)) {
-            const node=combo(test), value=trim(record[key]);
-            if(node&&value&&!trim(node.value)&&active()) retained.push(await fillSmartAutocomplete(node,input(test),value,active));
+            const node=combo(test), host=input(test), value=trim(record[key]);
+            if(node&&value&&!smartAutocompleteValue(host)&&active()) retained.push(await fillSmartAutocomplete(node,host,value,active));
           }
-          const location=combo('location-autocomplete');
-          if(experience&&record.location&&active()&&location&&!trim(location.value)) {
-            try {retained.push(await fillSmartAutocomplete(location,input('location-autocomplete'),record.location,active));}
+          const location=combo('location-autocomplete'), locationHost=input('location-autocomplete');
+          if(experience&&record.location&&active()&&location&&!trim(location.value)&&!smartAutocompleteValue(locationHost)) {
+            try {retained.push(await fillSmartAutocomplete(location,locationHost,record.location,active));}
             catch(error) {if(error.message!=='No matching location suggestion.') throw error;}
           }
-          const textFields=experience?[[find('description','spl-textarea','textarea'),record.description]]:
+          const textFields=experience?[[find('description','spl-textarea','textarea'),record.description?.replace(/;/g,',')]]:
             [[find('major','spl-input'),record.field],[find('degree','spl-input'),record.degree]];
           for(const [node,value] of textFields) {
             if(!active()||!node||!trim(value)||trim(node.value)) continue;

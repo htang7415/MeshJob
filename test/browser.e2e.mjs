@@ -582,7 +582,8 @@ test('SmartRecruiters saved application forms fill and save every missing histor
   const {context,dashboard,id,close}=await contextFor(baseDist,'smartrecruiters-history');
   try {
     const [current,past]=fakeProfile.experience;
-    const profile={...fakeProfile,experience:[current,{...past,location:'Unlisted City, IL'},
+    const profile={...fakeProfile,experience:[{...current,description:'Testing example systems; documenting results.'},
+      {...past,location:'Chicago, IA'},
       {title:'Imported Engineer',employer:'Imported Studio'}],
     education:[{school:'Imported College'},
       {school:'Fixture University',degree:'Bachelor of Science',field:'Computer Science',start:'2014-09',end:'2018-05'},
@@ -600,9 +601,11 @@ test('SmartRecruiters saved application forms fill and save every missing histor
       const {saved}=window.smartHistoryFixture;
       return saved.experience.length===3&&saved.education.length===3&&saved;
     }),25000);
+    // Saved autocomplete values are read from the component hosts by the fixture.
     assert.deepEqual(saved,{
       experience:[{title:'Imported Engineer',employer:'Imported Studio'},
-        {...current,location:'Chicago, Illinois, United States',end:''},{...past,location:''}],
+        {...current,title:'TEST ENGINEER',location:'chicago-il',description:'Testing example systems, documenting results.',end:''},
+        {...past,location:''}],
       education:[{school:'Imported College'}, {...profile.education[1],current:false}, {...profile.education[2],end:''}]
     });
     const verify=async()=>{
@@ -610,7 +613,7 @@ test('SmartRecruiters saved application forms fill and save every missing histor
         const {added,cancelled,submissions,contact}=window.smartHistoryFixture;
         return {added,cancelled,submissions,contact:contact()};
       }),{added:{experience:1,education:2},cancelled:0,submissions:0,
-        contact:{city:'Chicago, Illinois, United States',country:'US',confirm:fakeProfile.email}});
+        contact:{city:'chicago-il',country:'US',confirm:fakeProfile.email}});
       assert.equal(await page.locator('oc-experience-edit-form,oc-education-edit-form').count(),0);
       assert.equal(await page.locator('ul[data-test="validation-summary"] > li').count(),0);
     };

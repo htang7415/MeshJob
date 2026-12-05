@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Fill and save missing experience and education entries on SmartRecruiters oneclick applications, including dates and current status. Fill city, phone country code, and email confirmation on the same form.
+- Fill and save missing experience and education entries on SmartRecruiters oneclick applications, including dates and current status. Commit City, Office location, and exact or custom history suggestions, and replace semicolons with commas in experience descriptions. Fill phone country code and email confirmation on the same form.
 
 ## 0.0.2
 
