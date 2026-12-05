@@ -641,7 +641,7 @@ import { attachmentResult } from './attachment-result.js';
     }
     for (const node of controls) {
       if(smartOneClick()&&composedClosest(node,smartHistoryEditors+',spl-dropdown-search,spl-dropzone[data-test="apply-with-resume-container"]')) continue;
-      if(workableHistory&&(node.closest(workableHistoryEditors)||node.matches('textarea[data-ui="summary"],input[type="file"]'))) continue;
+      if(workableHistory&&(node.closest(workableHistoryEditors)||node.matches('input[type="file"][data-ui="avatar"]'))) continue;
       if(oracle&&node.type==='file'&&node.closest(ORACLE_IMPORT)) continue;
       // Account and language selectors remain mounted while the Workday form loads or fails.
       if(workday&&node.matches(LIST_BUTTON)&&node.closest('header,nav,[role=banner],[role=navigation],[data-automation-id="header"]')) continue;
@@ -701,6 +701,7 @@ import { attachmentResult } from './attachment-result.js';
       const attachmentState=attachment&&genericAttachment(node,attachment).state;
       const row = {
         id,label,name,type,workday:workday||undefined,workdayUpload:!!upload||undefined,oracle:oracle||undefined,oracleAddress:oracle&&!!node.closest('address-form-v2')||undefined,
+        workableProfileSummary:workableHistory&&node.matches('textarea#summary[data-ui="summary"]')||undefined,
         oraclePills:oracle&&type==='radio'&&!!oraclePills(node)||undefined,
         oracleResume:node===oracleResume||undefined,
         oracleResumeSlot:oracle&&type==='file'&&!!oracleResume||undefined,

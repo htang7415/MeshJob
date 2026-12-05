@@ -1025,7 +1025,12 @@ function mountWorkableHistory() {
   const form=select('form');
   const addButtons=[...form.querySelectorAll('button[data-ui="add-section"]')];
   form.addEventListener('submit',event=>{event.preventDefault();state.submissions++;});
-  form.addEventListener('change',event=>{if(event.target.type==='file') state.fileChanges++;});
+  form.addEventListener('change',event=>{
+    const input=event.target;
+    if(input.type!=='file') return;
+    state.fileChanges++;
+    if(input.dataset.ui==='resume') select('[data-ui="resume-filename"]').textContent=input.files[0]?.name??'';
+  });
   select('[data-ui="cookie-consent"]').addEventListener('click',()=>state.cookieClicks++);
 
   function card(kind,record) {
@@ -1126,10 +1131,25 @@ function mountWorkableHistory() {
 export const workableHistoryHtml=`<!doctype html><html lang="en"><meta charset="utf-8"><title>Test Engineer - Fixture AI - Application</title>
   <header role="banner"><a data-ui="company-logo"><img alt="Fixture AI" src="data:,"></a><h1 data-ui="job-title">Test Engineer</h1></header>
   <main><form data-ui="application-form"><section data-ui="section"><h2>Profile</h2><div data-ui="section-fields">
+    <div><strong id="avatar_label">Photo</strong> <small>(Optional)</small><div data-role="dropzone">
+      <label id="avatar_description" for="avatar">Choose file</label>
+      <input type="file" data-ui="avatar" id="avatar" aria-labelledby="avatar_label avatar_description" accept=".jpg,.jpeg,.gif,.png,image/jpeg,image/gif,image/png">
+    </div></div>
     <div data-ui="education"><p>Education <small>(Optional)</small></p><button data-ui="add-section" aria-label="Add Education" type="button">+ Add</button><ul></ul></div>
     <div data-ui="experience"><p>Experience <small>(Optional)</small></p><button data-ui="add-section" aria-label="Add Experience" type="button">+ Add</button><ul></ul></div>
-    <label for="summary">Summary</label><textarea id="summary" data-ui="summary" name="summary"></textarea>
-    <label for="resume">Resume</label><input type="file" data-ui="resume" id="resume" name="resume">
+    <label><strong id="summary_label">Summary</strong> <small>(Optional)</small>
+      <textarea id="summary" data-ui="summary" name="summary" aria-labelledby="summary_label" aria-required="false"></textarea>
+    </label>
+    <div>* <strong id="resume_label">Resume</strong><div data-role="dropzone">
+      <label id="resume_description" for="resume">Choose file</label>
+      <input type="file" data-ui="resume" id="resume" aria-labelledby="resume_label resume_description"
+        accept=".pdf,.doc,.docx,.odt,.rtf,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.oasis.opendocument.text,application/rtf" required>
+      <span data-ui="resume-filename"></span>
+    </div></div>
+  </div></section><section data-ui="section"><h2>Details</h2><div data-ui="section-fields">
+    <label><strong id="cover_letter_label">Cover letter</strong> <small>(Optional)</small>
+      <textarea id="cover_letter" data-ui="cover_letter" name="cover_letter" aria-labelledby="cover_letter_label" aria-required="false" maxlength="200000"></textarea>
+    </label>
   </div></section><button data-ui="apply-button" type="submit">Submit application</button></form></main>
   <div data-ui="cookie-consent" role="dialog" aria-modal="true" aria-label="Cookie Consent" style="position:fixed;inset:0;background:#fff8">
     <button type="button" data-ui="cookie-consent-accept">Accept all</button>

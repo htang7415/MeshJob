@@ -654,6 +654,16 @@ test('Workable saves missing history entries without duplicating cards or submit
         {school:'Fixture University',degree:'Bachelor of Science',field:'Computer Science',start:'2014-09-01',end:'2018-05'},
         {school:'Sample Institute',degree:'Master of Science',field:'Statistics',start:'2024-08',current:true}]};
     await rpc(dashboard,'settings:update',{config:{...defaultConfig,profile}});
+    await dashboard.evaluate(({name,data,mime})=>new Promise((resolve,reject)=>{
+      const request=indexedDB.open('meshjob');
+      request.onerror=()=>reject(request.error);
+      request.onsuccess=()=>{
+        const db=request.result,tx=db.transaction('materials','readwrite');
+        const bytes=Uint8Array.from(atob(data),character=>character.charCodeAt(0));
+        tx.objectStore('materials').put({id:'fixture-resume',type:'resume',name,revision:1,blob:new Blob([bytes],{type:mime})});
+        tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>reject(tx.error);
+      };
+    }),fakeResume);
     const panel=await context.newPage();
     await panel.goto('chrome-extension://'+id+'/panel.html');
     const page=await context.newPage(), address=fixtureUrls.workable;
@@ -662,13 +672,21 @@ test('Workable saves missing history entries without duplicating cards or submit
     await page.bringToFront();
     const targetId=await tabId(dashboard,address);
     const inspect=()=>rpc(dashboard,'form:inspect',{tabId:targetId});
+    const describeFields=({fields})=>fields.map(({domId,label,type,required,filled})=>({domId,label,type,required,filled}));
+    const expectedFields=[
+      {domId:'summary',label:'Summary',type:'textarea',required:false,filled:false},
+      {domId:'resume',label:'Resume Choose file',type:'file',required:true,filled:false},
+      {domId:'cover_letter',label:'Cover letter',type:'textarea',required:false,filled:false}
+    ];
     const initial=await inspect();
     assert.equal(initial.inlineHistory,true);
-    assert.deepEqual(initial.fields,[]);
+    assert.deepEqual(describeFields(initial),expectedFields);
     const autofill=panel.getByRole('button',{name:'Autofill',exact:true});
     const state=()=>page.evaluate(()=>window.workableHistoryFixture);
+    const selectedFiles=ui=>page.locator('input[type="file"][data-ui="'+ui+'"]').evaluate(node=>[...node.files].map(file=>file.name));
+    const summary=profile.summary??'';
     await autofill.click();
-    await panel.getByText('4 fields filled.',{exact:true}).waitFor();
+    await panel.getByText(`${summary?6:5} fields filled.`,{exact:true}).waitFor();
     const filled=await state();
     assert.deepEqual(filled,{
       saved:{
@@ -681,19 +699,29 @@ test('Workable saves missing history entries without duplicating cards or submit
           {school:'Fixture University',degree:'Bachelor of Science',field_of_study:'Computer Science',start_date:'09/2014',end_date:'05/2018'},
           {school:'Sample Institute',degree:'Master of Science',field_of_study:'Statistics',start_date:'08/2024',end_date:''}]
       },
-      added:{experience:2,education:2},cancelled:0,submissions:0,cookieClicks:0,fileChanges:0
+      added:{experience:2,education:2},cancelled:0,submissions:0,cookieClicks:0,fileChanges:1
     });
-    assert.equal(await page.locator('[data-ui="summary"]').inputValue(),'');
-    assert.equal(await page.locator('input[type="file"]').evaluate(node=>node.files.length),0);
+    assert.equal(await page.locator('[data-ui="summary"]').inputValue(),summary);
+    assert.equal(await page.locator('[data-ui="cover_letter"]').inputValue(),'');
+    assert.deepEqual(await selectedFiles('resume'),[fakeResume.name]);
+    assert.deepEqual(await selectedFiles('avatar'),[]);
+    await panel.getByText('3 fields · 0 required to fill',{exact:true}).waitFor();
     assert.equal(await page.locator('[data-ui="editor"]').count(),0);
     await autofill.click();
     await panel.getByText('Nothing new to fill.',{exact:true}).waitFor();
     assert.deepEqual(await state(),filled);
+    assert.deepEqual(await selectedFiles('resume'),[fakeResume.name]);
+    assert.deepEqual(await selectedFiles('avatar'),[]);
+    for(const kind of ['education','experience']) {
+      assert.equal(await page.locator('[data-ui="'+kind+'"] [data-ui="group"]').count(),3);
+    }
 
     const education=page.getByRole('button',{name:'Add Education'});
     await education.evaluate(node=>node.click());
     assert.equal(await page.getByRole('button',{name:'Add Experience'}).isDisabled(),true);
-    assert.deepEqual((await inspect()).fields,[]);
+    assert.deepEqual(describeFields(await inspect()),expectedFields.map(field=>({
+      ...field,filled:field.domId==='resume'||field.domId==='summary'&&!!summary
+    })));
     await page.getByRole('button',{name:'Update',exact:true}).evaluate(node=>node.click());
     assert.equal(await page.getByRole('alert').textContent(),'school is required.');
     await page.getByRole('button',{name:'Cancel',exact:true}).evaluate(node=>node.click());

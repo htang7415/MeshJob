@@ -1419,6 +1419,10 @@ export function createFillPlan(fields,{profile={},answers=[],job={},applications
     if(field.meshJobOwned) field={...field,filled:false,preset:undefined};
     const today=todayValue(field);
     if(today) return field.filled||field.disabled?[]:[{id:field.id,value:today,authority:'profile'}];
+    if(field.workableProfileSummary) {
+      const summary=trim(profile.summary);
+      return field.filled||field.disabled||!summary?[]:[{id:field.id,value:summary,authority:'profile'}];
+    }
     if(!field.filled&&!field.disabled) {
       const application=standardApplicationPlan(field,profile,answers,job);
       if(application) return application;

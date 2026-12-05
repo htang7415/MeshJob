@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Fill and save missing experience and education entries on Workable applications, including dates and current roles, without duplicating saved entries.
+- Fill and save missing experience and education entries on Workable applications, including dates and current roles, without duplicating saved entries. Attach the selected resume and fill the optional summary from the profile.
 - Fill profile links with parenthetical URL hints and use the combined U.S. sponsorship answer when Workable asks whether a candidate needs work authorization.
 - Update saved Workday relatives and relationship answers when the prompt uses a variant of the hiring employer’s name.
 - Recognize Workday's conflict-of-interest prompt about relatives or significant relationships. Match saved former-employee and relatives answers to the employer named in the question.
