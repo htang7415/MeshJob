@@ -7,8 +7,8 @@ import { DomUtils,parseDocument } from 'htmlparser2';
 import { blockWorkdayRequest,guardWorkdayForm,isWorkdayApplication,workdayBodyHint,workdayNavigation } from '../scripts/live-autofill-policy.mjs';
 import { assertFixtureContact,expectedRow,reportFields,seed } from '../scripts/autofill-harness.mjs';
 import { normalized,workdayPageCompany } from '../src/domain.js';
-import { agreeOption,applicationAttestation,cleanLabel,consentField,createFillPlan,fieldQuestion,learnedAnswerTarget,pickAttestationOption,pickBinaryOption,pickOption,pickPhoneCountry,pickRaceOption,pickVeteranOption,pickWorkdayDegree,pickWorkdaySkill,pickWorkdayStudy,radioOptionLabel,workdayPhoneParts,workdaySourceOptions } from '../src/form-rules.js';
-import { clientRead,fakeAnswers,fakeProfile,fakeResume,groupedWorkdaySources,signedInWorkdayInformation } from './fixtures/ats-autofill.mjs';
+import { agreeOption,applicationAttestation,cleanLabel,consentField,createFillPlan,fieldQuestion,learnedAnswerTarget,pickAttestationOption,pickBinaryOption,pickOption,pickPhoneCountry,pickRaceOption,pickVeteranOption,pickWorkdayDegree,pickWorkdaySkill,pickWorkdayStudy,radioOptionLabel,sameWorkdaySkill,workdayPhoneParts,workdaySchoolField,workdaySchoolQueries,workdaySkillQueries,workdaySourceOptions } from '../src/form-rules.js';
+import { clientRead,fakeAnswers,fakeProfile,fakeResume,groupedWorkdaySources,signedInWorkdayInformation,workdayMatcherCases } from './fixtures/ats-autofill.mjs';
 import { applicationDestination,blockFlowRequest,flowGuard,flowPage,flowProvider,flowScheduler,runFlowTabs,workdayFlowBudget,workdayFlowInterceptor,workdayRunExhausted } from '../scripts/session-flow.mjs';
 import { fillOwnership,refreshOwnedFill } from '../src/fill-ownership.js';
 import { contact,rejectedDraft } from './fixtures/workday-fourth-flow.mjs';
@@ -531,7 +531,7 @@ test('Rockwell commits the search through the initial A–Z load and clicks the 
   const widget={}, search={value:'',getAttribute:()=>null};
   const fillPrompt=contentFunction('async function fillPrompt(', '// JazzHR keeps its file box',{
     Element:Option,normalized,pickWorkdayStudy,WORKDAY_OPTION_LABEL:'[data-automation-id=promptOption]',
-    workdayPrompt:()=>widget,workdayStudyField:()=>true,workdayDegreeField:()=>false,fieldKey:()=>null,
+    workdayPrompt:()=>widget,workdaySchoolField:()=>false,workdayStudyField:()=>true,workdayDegreeField:()=>false,fieldKey:()=>null,
     workdayPromptTrace:()=>()=>{},promptSelected:()=>[],promptSelections:()=>selected,
     openWorkdaySearch:async()=>search,workdaySearchInput:()=>search,workdayPopup:()=>widget,
     workdayOptions:()=>visibleOptions,workdayOptionLabel:option=>option.textContent,
@@ -559,6 +559,69 @@ test('Rockwell commits the search through the initial A–Z load and clicks the 
   const verify=await fillPrompt(search,{}, {value:'Computer Science'},()=>true);
   assert.equal(verify(),true);
   assert.deepEqual(selected,['Computer Science']);
+});
+
+test('Workday school prompts try at most three searches and require a unique match',async()=>{
+  const {value,queries,match,ambiguous}=workdayMatcherCases.school;
+  class Option {
+    constructor(textContent) {this.textContent=textContent;}
+    querySelector() {return null;}
+  }
+  for(const results of [[[match]], [[],[match]], [[],[],[match]], [[],[],ambiguous]]) {
+    const widget={}, search={value:''}, searched=[], selected=[];
+    let options=[], cleaned;
+    const fillPrompt=contentFunction('async function fillPrompt(', '// JazzHR keeps its file box',{
+      Element:Option,normalized,pickOption,workdaySchoolField,workdaySchoolQueries,WORKDAY_OPTION_LABEL:'',
+      workdayPrompt:()=>widget,workdayStudyField:()=>false,workdayDegreeField:()=>false,fieldKey:()=>null,
+      workdayPromptTrace:()=>()=>{},promptSelected:()=>[],promptSelections:()=>selected,
+      openWorkdaySearch:async()=>search,workdaySearchInput:()=>search,workdayPopup:()=>widget,
+      workdayOptions:()=>options,workdayOptionLabel:option=>option.textContent,
+      searchWorkday:async(input,query)=>{
+        options=results[searched.length].map(label=>new Option(label));
+        searched.push(query);
+        return true;
+      },
+      waitingFor:async read=>read(),safeClick:option=>{selected.push(option.textContent);return true;},
+      closeWorkdaySearch:(input,widget,query)=>{cleaned=query;}
+    });
+    const fill=fillPrompt(search,{label:'School or University'},{value},()=>true);
+    if(results.at(-1).length===1) {
+      assert.equal((await fill)(),true);
+      assert.deepEqual(selected,[match]);
+    } else {
+      await assert.rejects(fill,/No option matches/);
+      assert.deepEqual(selected,[]);
+      assert.equal(cleaned,queries.at(-1));
+    }
+    assert.deepEqual(searched,queries.slice(0,results.length));
+  }
+});
+
+test('Workday skills search each distinct alias once and report unmatched skills once',async()=>{
+  class Option {
+    constructor(textContent) {this.textContent=textContent;}
+    querySelectorAll() {return [];}
+    querySelector() {return null;}
+  }
+  const widget={}, input={value:''}, searched=[], selected=[];
+  let available=[];
+  const fillSkills=contentFunction('async function fillSkills(', 'function workdayPromptTrace(',{
+    Element:Option,WORKDAY_OPTION_LABEL:'',sameWorkdaySkill,pickWorkdaySkill,workdaySkillQueries,
+    skillPicker:()=>widget,selectedSkills:()=>selected,workdayPromptTrace:()=>()=>{},workdayPopup:()=>widget,
+    workdayOptions:()=>available,workdayOptionLabel:option=>option.textContent,
+    openWorkdaySearch:async()=>input,workdaySearchInput:()=>input,closeWorkdaySearch:()=>{input.value='';},
+    searchWorkday:async(input,query)=>{
+      searched.push(query);
+      input.value=query;
+      available=[new Option(query==='LLM'?workdayMatcherCases.distinctSkills[0][1]:workdayMatcherCases.skills[1][1])];
+      return true;
+    },
+    waitingFor:async read=>read(),visible:Boolean,picked:()=>false,safeClick:option=>{selected.push(option.textContent);return true;}
+  });
+  await assert.rejects(fillSkills(input,['LLM','Kubernetes'],()=>true),
+    {message:'Selected 1 of 2 skills. No confirmed match: LLM.'});
+  assert.deepEqual(searched,['LLM','Large Language Model','K8s']);
+  assert.deepEqual(selected,[workdayMatcherCases.skills[1][1]]);
 });
 
 test('Adobe questionnaire buttons keep the legend as their label after selection',()=>{

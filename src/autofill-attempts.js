@@ -3,7 +3,7 @@ export const autoFillFieldKey=row=>JSON.stringify([row.name||row.id,row.label,ro
 export function canAutoFillField(row,attempts,at=Date.now()) {
   if(row.edited||row.disabled||row.attachmentPending||row.filled&&!row.preset&&!row.meshJobOwned&&row.type!=='skill-picker') return false;
   const attempt=attempts.get(autoFillFieldKey(row));
-  return !attempt||!attempt.accepted&&attempt.count<2&&attempt.retryAt<=at;
+  return !attempt||row.type!=='skill-picker'&&!attempt.accepted&&attempt.count<2&&attempt.retryAt<=at;
 }
 
 export function recordAutoFillPass(attempts,considered,results,at=Date.now()) {

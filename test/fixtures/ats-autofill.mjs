@@ -1,5 +1,19 @@
 import { questionnaireAnswers } from './workday-application-questions.mjs';
 
+export const workdayMatcherCases={
+  skills:[
+    ['machine learning','Machine Learning (ML)'],['Kubernetes','Kubernetes (K8s)'],
+    ['AWS','Amazon Web Services (AWS)'],['LLM','Large Language Models (LLMs)'],
+    ['PyTorch','PyTorch (Machine Learning Library)']
+  ],
+  pluralSkills:['Kubernetes','Jenkins','Rails','Statistics','Analytics','Microservices','Graphics'],
+  distinctSkills:[['LLM','LLM Evaluation'],['Swift','SwiftUI']],
+  masterOptions:[['BS','MS','PhD'],['B.S.','M.S.','Ph.D.'],["Master's Degree (or equivalent)"],['Master (M.S.)']],
+  school:{value:'University of Wisconsin-Madison',
+    queries:['University of Wisconsin-Madison','University of Wisconsin Madison','Wisconsin Madison'],
+    match:'University of Wisconsin–Madison',ambiguous:['University of Wisconsin–Madison','University of Wisconsin, Madison']}
+};
+
 export const fixtureUrls={
   greenhouse:'https://job-boards.greenhouse.io/meshjob-fixture/jobs/111',
   ashby:'https://jobs.ashbyhq.com/meshjob-fixture/13e1e478-6330-47c5-9fb0-d07889111cc2/application',

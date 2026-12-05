@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Recognize Workday skill names with parenthetical abbreviations or descriptions, preserve spelling in searches, and search the skills picker once per automatic step fill.
+- Match Workday degree abbreviations and unique degree levels, and try up to three search terms for a saved school.
+
 ## 0.0.1
 
 - Discover recent U.S. tech jobs from public employer boards and job lists.
