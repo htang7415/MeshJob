@@ -2351,12 +2351,13 @@ import { attachmentResult } from './attachment-result.js';
       const required=experience?'title':'school';
       const section=()=>workableSections().find(node=>node.dataset.ui===kind);
       const editor=()=>section()?.querySelector('[data-ui="editor"]');
-      const saved=record=>[...section()?.querySelectorAll('button[data-ui="section-actions"]')??[]].some(button=>{
-        if(!visible(button)||normalized(button.getAttribute('aria-label'))!==normalized('Options for '+record[required])) return false;
-        const card=button.closest('[data-ui="group"]');
-        if(!card) return false;
+      // A saved card shows dt/dd pairs; its action buttons differ by layout (an options menu, or edit and delete icons).
+      const saved=record=>[...section()?.querySelectorAll('[data-ui="group"]')??[]].some(card=>{
+        if(!visible(card)||card.closest('[data-ui="editor"]')) return false;
         const value=key=>normalized(card.querySelector('dd[data-ui="'+key+'"]')?.textContent);
-        return experience?value('company')===normalized(record.employer):!trim(record.degree)||value('degree')===normalized(record.degree);
+        if(value(required)!==normalized(record[required])) return false;
+        return experience?!trim(record.employer)||value('company')===normalized(record.employer):
+          !trim(record.degree)||value('degree')===normalized(record.degree);
       });
       for(const record of history[kind]??[]) {
         if(!active()) return issues;

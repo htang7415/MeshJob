@@ -1036,10 +1036,15 @@ function mountWorkableHistory() {
   function card(kind,record) {
     const item=document.createElement('li');
     item.innerHTML='<div data-ui="group"><dl data-ui="date-range"><dt>Period</dt><dd data-ui="period"></dd></dl>'+
-      '<button data-ui="section-actions" type="button" aria-haspopup="true" aria-expanded="false"></button></div>';
+      (location.hash==='#icons'?'<div><a data-ui="edit-section" title="Edit" tabindex="0" role="button"></a><a data-ui="remove-section" title="Delete" tabindex="0" role="button"></a></div></div>':
+        '<button data-ui="section-actions" type="button" aria-haspopup="true" aria-expanded="false"></button></div>');
     const group=item.firstElementChild;
     const name=record.title??record.school;
-    group.querySelector('button').setAttribute('aria-label','Options for '+name);
+    // Narrow layouts show an options menu; wide layouts show edit and delete icons.
+    if(location.hash==='#icons') {
+      group.querySelector('[data-ui="edit-section"]').setAttribute('aria-label','Edit '+name);
+      group.querySelector('[data-ui="remove-section"]').setAttribute('aria-label','Delete '+name);
+    } else group.querySelector('button').setAttribute('aria-label','Options for '+name);
     for(const key of ['title','company','school','field_of_study','degree']) {
       if(!record[key]) continue;
       const definition=document.createElement('dl');

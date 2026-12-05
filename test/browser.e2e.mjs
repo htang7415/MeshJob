@@ -645,8 +645,8 @@ test('SmartRecruiters saved application forms fill and save every missing histor
   } finally {await close();}
 });
 
-test('Workable saves missing history entries without duplicating cards or submitting',async()=>{
-  const {context,dashboard,id,close}=await contextFor(baseDist,'workable-history');
+for(const layout of ['menu','icons']) test('Workable saves missing history entries without duplicating cards or submitting ('+layout+' cards)',async()=>{
+  const {context,dashboard,id,close}=await contextFor(baseDist,'workable-history-'+layout);
   try {
     const profile={...fakeProfile,
       experience:[...fakeProfile.experience,{title:'Test Engineer',employer:'Imported Studio'}],
@@ -668,9 +668,9 @@ test('Workable saves missing history entries without duplicating cards or submit
     await panel.goto('chrome-extension://'+id+'/panel.html');
     const page=await context.newPage(), address=fixtureUrls.workable;
     await page.route(address,route=>route.fulfill({contentType:'text/html',body:workableHistoryHtml}));
-    await page.goto(address);
+    await page.goto(address+(layout==='icons'?'#icons':''));
     await page.bringToFront();
-    const targetId=await tabId(dashboard,address);
+    const targetId=await tabId(dashboard,address+(layout==='icons'?'#icons':''));
     const inspect=()=>rpc(dashboard,'form:inspect',{tabId:targetId});
     const describeFields=({fields})=>fields.map(({domId,label,type,required,filled})=>({domId,label,type,required,filled}));
     const expectedFields=[
