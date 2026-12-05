@@ -1,5 +1,5 @@
 import { amazonPosting, canonicalUrl, comeetPosting, companyFromLogo, companyFromPageTitle, countryName, distinctValues, httpUrl, JOB_DESCRIPTION_LIMIT, normalized, trim, workdayEmployer, workdayPageCompany, workdayTenant, pageChromeText, siteCompany } from './domain.js';
-import { ANSWER_QUESTION_LIMIT, agreeOption, applicationAttestation, cleanLabel, consentField, privacyAgreement, criticalField, degreeChoice, degreeSearch, educationField, experienceDateKey, fieldKey, fieldQuestion, embeddedApplication, learnable, notificationPreference, oracleEvaluationConsent, pickAttestationOption, pickBinaryOption, pickDegree, pickLocationOption, pickMessagingOption, pickOption, pickOracleCounty, pickOraclePostal, pickPhoneCountry, pickRaceOption, pickRegionOption, pickSourceOption, pickStartDate, pickVeteranOption, pickWorkdayDegree, pickWorkdaySkill, pickWorkdaySourceFallback, pickWorkdayStudy, radioOptionLabel, receiptSignature, RECEIPT_SELECTORS, registrationEmailField, requiredLabel, sameWorkdaySkill, screeningQuestion, todayValue, workdayConsent, workdayDegreeField, workdayLinkKey, workdayPhoneParts, workdaySkillQueries, workdayStudyField } from './form-rules.js';
+import { ANSWER_QUESTION_LIMIT, agreeOption, applicationAttestation, cleanLabel, consentField, privacyAgreement, criticalField, degreeChoice, degreeSearch, educationField, experienceDateKey, fieldKey, fieldQuestion, embeddedApplication, learnable, notificationPreference, oracleEvaluationConsent, pickAttestationOption, pickBinaryOption, pickDegree, pickLocationOption, pickMessagingOption, pickOption, pickOracleCounty, pickOraclePostal, pickPhoneCountry, pickRaceOption, pickRegionOption, pickSourceOption, pickStartDate, pickVeteranOption, pickWorkdayDegree, pickWorkdaySkill, pickWorkdaySourceFallback, pickWorkdayStudy, radioOptionLabel, receiptSignature, RECEIPT_SELECTORS, registrationEmailField, requiredLabel, sameWorkdaySkill, screeningQuestion, todayValue, workdayConsent, workdayDegreeField, workdayLinkKey, workdayPhoneParts, workdaySchoolField, workdaySchoolQueries, workdaySkillQueries, workdayStudyField } from './form-rules.js';
 import { selectWorkdaySource } from './workday-source.js';
 import { fillOwnership, refreshOwnedFill } from './fill-ownership.js';
 import { attachmentResult } from './attachment-result.js';
@@ -1156,6 +1156,7 @@ import { attachmentResult } from './attachment-result.js';
           const target=box??choice.querySelector(WORKDAY_OPTION_LABEL)??choice;
           if(!picked(target)&&safeClick(target)) await waitingFor(()=>!active()||isSelected(skill),1500);
         }
+        // No early stop: a tenant may list nothing for "ML" yet list "Machine Learning". Queries are few and deduped.
         closeWorkdaySearch(workdaySearchInput(node,widget)??input,widget,query);
       }
     }
@@ -1317,11 +1318,11 @@ import { attachmentResult } from './attachment-result.js';
 
   // Opens the prompt and picks the first choice that matches, going into a group ("Job Sites") when only a group matches;
   // inside a group nothing else names, its own entry ("Careers Website" › "Careers Website"), its only entry or "Other" is
-  // taken. When nothing in the list matches, the first choice is searched for.
+  // taken. School prompts can retry with alternate search text for the same saved choice.
   async function fillPrompt(node,row,entry,active,steps) {
     const choices=(entry.choices??[entry.value]).map(String).filter(Boolean);
     const words=(entry.keywords??[]).slice(0,12).flatMap(source=>{try{return [new RegExp(source)];}catch{return [];}});
-    const widget=workdayPrompt(node), study=workdayStudyField(row);
+    const widget=workdayPrompt(node), study=workdayStudyField(row), school=workdaySchoolField(row);
     if(!widget||!choices.length||node.value||promptSelected(node).length) throw new Error('Review this field on the page.');
     const observe=workdayPromptTrace(node,widget,steps);
     observe('before opening');
@@ -1340,7 +1341,7 @@ import { attachmentResult } from './attachment-result.js';
     const pick=()=>{
       const options=items(), labels=options.map(workdayOptionLabel);
       for(const choice of choices) { const index=match(labels,choice); if(index>=0) return options[index]; }
-      if(study||degree||region||phoneCountry||entry.binary) return null;
+      if(school||study||degree||region||phoneCountry||entry.binary) return null;
       // No choice named alike: the first word list that marks exactly one choice ("careers", "job sites").
       for(const word of words) {
         const hits=options.filter((item,index)=>word.test(normalized(labels[index])));
@@ -1357,31 +1358,33 @@ import { attachmentResult } from './attachment-result.js';
     const chosen=()=>promptSelections(widget).some(label=>
       selectedLabel&&normalized(label)===normalized(selectedLabel)||choices.some(choice=>match([label],choice)>=0));
     // The first open loads the choices from Workday, which can take a few seconds.
-    if(!await waitingFor(()=>!active()||items().length>0,study?0:degree||region?350:4000)&&!study&&!degree&&!region) {
+    if(!await waitingFor(()=>!active()||items().length>0,study||school?0:degree||region?350:4000)&&!study&&!school&&!degree&&!region) {
       observe('no options');
       closeWorkdaySearch(input,widget);
       throw new Error('No accessible options are tied to this control.');
     }
-    let searched=false;
+    const queries=school?workdaySchoolQueries(choices[0]):[choices[0]];
+    let searched=0;
     const path=[];
     for(let level=0;level<3&&active();level++) {
       observe('options',path.slice());
       let option=pick();
-      if(!option&&!searched) {
-        searched=true;
+      while(!option&&searched<queries.length&&active()) {
+        const query=queries[searched++];
         const search=workdaySearchInput(node,widget)??input;
         // The initial A-Z page can arrive or expand while typing. Only a matching
         // result or a highlighted option should suppress Enter.
         const ready=study?current=>pick()||current.getAttribute('aria-activedescendant'):undefined;
-        const entered=await searchWorkday(search,choices[0],active,()=>workdaySearchInput(node,widget),ready,study?1000:0);
-        observe('search input',path.slice(),{query:choices[0],entered});
+        const entered=await searchWorkday(search,query,active,()=>workdaySearchInput(node,widget),ready,study?1000:0);
+        observe('search input',path.slice(),{query,entered});
         if(!entered) break;
         // Field of Study first shows the unfiltered A-Z list; the filtered results can take several seconds.
         await waitingFor(()=>!active()||chosen()||pick(),study?9000:2500);
+        if(chosen()) break;
         // Workday can replace the rows between the mutation and the next task.
         option=pick();
       }
-      observe(searched?'search results':'options',path.slice(),searched?{query:choices[0]}:{});
+      observe(searched?'search results':'options',path.slice(),searched?{query:queries[searched-1]}:{});
       if(!active()||!(option instanceof Element)) break;
       const before=items().map(item=>item.textContent).join('|');
       group=workdayOptionLabel(option);
@@ -1399,7 +1402,7 @@ import { attachmentResult } from './attachment-result.js';
     }
     observe('result',path);
     if(!chosen()) {
-      closeWorkdaySearch(workdaySearchInput(node,widget)??input,widget,searched?choices[0]:null);
+      closeWorkdaySearch(workdaySearchInput(node,widget)??input,widget,queries[searched-1]);
       if(study) throw new Error('Workday offered no verified Field of Study match for “'+choices[0]+'”.');
       throw new Error('No option matches “'+choices[0]+'”. Choose it on the page.');
     }
@@ -1813,7 +1816,8 @@ import { attachmentResult } from './attachment-result.js';
           const list=popup(), options=workdayOptions(list);
           const setSize=Number(options[0]?.getAttribute('aria-setsize')??0);
           const rendered=list?.querySelectorAll('[role="option"]').length??0;
-          return options[pickWorkdayDegree(options.map(workdayOptionLabel),value,allowFallback&&setSize<=rendered)];
+          const complete=setSize<=rendered;
+          return options[pickWorkdayDegree(options.map(workdayOptionLabel),value,allowFallback&&complete,complete)];
         }
         const options=items();
         if(degree) return options[pickDegree(options.map(item=>item.textContent),value)];

@@ -1164,7 +1164,7 @@ test('Workday education takes equivalent labels and preserves distinctions betwe
   assert.equal(pickWorkdayDegree(options,'Bachelor of Engineering',false),-1);
   assert.equal(pickWorkdayDegree(['BEng','Bachelor of Engineering (B.E.)','Other'],'Bachelor of Engineering'),-1);
   assert.equal(pickWorkdayDegree(["Master's Degree",'Other'],'Master of Engineering'),0);
-  assert.equal(pickWorkdayDegree(['Doctor of Philosophy (PhD)','Other'],'Doctorate'),-1);
+  assert.equal(pickWorkdayDegree(['Doctor of Philosophy (PhD)','Other'],'Doctorate'),0);
   assert.equal(pickWorkdayDegree(['Doctor of Philosophy (PhD)','Other'],'PhD'),0);
   assert.equal(pickWorkdayStudy(['Mechanical Engineering','Mechanics, Engineering'],'Engineering Mechanics'),1);
   assert.equal(pickWorkdayStudy(['Mechanical Engineering','Engineering Mechanics'],'Mechanics'),-1);
@@ -1766,7 +1766,7 @@ test('Workday skill searches accept known aliases and preserve ambiguity',async(
   assert.equal(workdaySkillQueries('Kubernetes')[0],'K8s');
   assert.equal(workdaySkillQueries('Python (Programming Language)')[0],'Python');
   assert.deepEqual(workdaySkillQueries('LLM'),['LLM','Large Language Model']);
-  assert.deepEqual(workdaySkillQueries('Distributed Systems'),['Distributed System']);
+  assert.deepEqual(workdaySkillQueries('Distributed Systems'),['Distributed Systems']);
 });
 
 test('ATS tab titles and logos name the employer around the job title',async()=>{

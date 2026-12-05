@@ -81,7 +81,8 @@ function boardSlug(url) {
   return source&&['greenhouse','lever','ashby','workable'].includes(source.provider)&&parts.includes(source.tenant)?source.tenant:'';
 }
 export async function repairBoardSlugCompanies() {
-  const repair='repair:board-slug-company';
+  // v2: 1.5.8 profiles already set the first key under older rules; rerun once with the conservative rule.
+  const repair='repair:board-slug-company-v2';
   if(await db.settings.get(repair)) return 0;
   return guarded(null,[db.applications,db.jobs],async()=>{
     if(await db.settings.get(repair)) return 0;
@@ -179,7 +180,8 @@ const family=key=>/^smartrecruiters:[^:]+:publication:/.test(key) ? 'smartrecrui
 function workdayRequisition(posting) {
   const [provider,tenant,,id]=posting.split(':');
   if(provider!=='workday'||!tenant||!id) return '';
-  return 'workday-req:'+tenant+':'+id.replace(/^(.*\d{3,})-\d{1,2}$/,'$1').toLowerCase();
+  const base=/^(.*\d{3,})-\d{1,2}$/.exec(id)?.[1];
+  return 'workday-req:'+tenant+':'+(base&&!/-\d{4}$/.test(base)?base:id).toLowerCase();
 }
 function workdayTitleHash(title) {
   // FNV-1a keeps the synchronous Tracker index keyed by the normalized title.
@@ -189,10 +191,10 @@ function workdayTitleHash(title) {
 }
 function trackingDescription(row) {
   const keys=[], title=normalized(row.title);
-  const postings=new Set(), requisitions=new Set();
+  const postings=new Set(), requisitions=new Set(), legacyRequisitions=new Set();
   for(const key of row.keys??[]) {
     if(key.startsWith('workday:')) postings.add(key);
-    else if(/^workday-req:[^:]+:[^:]+$/.test(key)) requisitions.add(key);
+    else if(/^workday-req:[^:]+:[^:]+$/.test(key)) legacyRequisitions.add(key);
     else if(!key.startsWith('workday-req:')) keys.push('posting:'+key);
   }
   for(const value of new Set([row.url,row.applyUrl,...(row.urls??[])])) {
@@ -216,9 +218,10 @@ function trackingDescription(row) {
     // A boardless Greenhouse embed carries the posting ID, but omits the board.
     if(posting.startsWith('greenhouse:')) keys.push('posting:greenhouse-post:'+posting.split(':').at(-1));
   }
-  if(title&&requisitions.size) {
+  if(title&&(requisitions.size||legacyRequisitions.size)) {
     const titleHash=workdayTitleHash(title);
-    for(const base of requisitions) {
+    // Recompute from full IDs when available. Older aliases may have lost a year-based suffix.
+    for(const base of requisitions.size?requisitions:legacyRequisitions) {
       const key=base+':'+titleHash;
       addTrackingIndex(byFamily,'workday',key);
       keys.push('posting:'+key);

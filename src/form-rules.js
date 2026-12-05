@@ -399,6 +399,12 @@ export function workdayLinkKey(field) {
 }
 export const workdayDegreeField=field=>field.group?.kind==='education'&&DEGREE.test(fieldQuestion(field.label));
 export const workdayStudyField=field=>field.group?.kind==='education'&&STUDY.test(fieldQuestion(field.label));
+export const workdaySchoolField=field=>[SCHOOL,SCHOOL_QUESTION].some(pattern=>pattern.test(shortPrompt(fieldQuestion(field.label))));
+export function workdaySchoolQueries(value) {
+  const spaced=trim(value.replace(/[\p{Pd}−,]/gu,' '));
+  const distinctive=spaced.split(' ').filter(word=>!/^(?:the|of|at|university|college|school|institution|institute)$/i.test(word)).join(' ');
+  return distinctValues([value,spaced,distinctive]);
+}
 function rowValue(field, profile) {
   if (!field.group) return null;
   const rows = field.group.kind === 'education' ? profile.education : profile.experience;
@@ -1508,7 +1514,7 @@ for(const [code,name] of Object.entries(US_STATES)) SYNONYMS.push([normalized(na
 const wantsRegionCode=field=>['text','search',undefined].includes(field.type) &&
   (field.maxLength>0&&field.maxLength<=3 || /\b(?:abbreviation|code|2 letter|two letter)\b/.test(fieldQuestion(field.label)));
 export const regionCode=value=>Object.entries(US_STATES).find(([,name])=>normalized(name)===normalized(value))?.[0]??value.trim();
-const skillNames=[
+export const skillNames=[
   ['Python','Python Programming'],['SQL','Structured Query Language','Structured Query Language (SQL)','ANSI SQL','Standard SQL'],
   ['JavaScript','JS'],['TypeScript','TS'],['Kubernetes','K8s'],['Machine Learning','ML'],
   ['Artificial Intelligence','AI'],['Natural Language Processing','NLP'],['Computer Vision','CV'],
@@ -1520,15 +1526,25 @@ const skillNames=[
   ['Multi-GPU Training','Multi-GPU Model Training'],['KV Cache','Key-Value Cache'],
   ['DynamoDB','Amazon DynamoDB','AWS DynamoDB']
 ];
-// Drop only a known descriptor. A specific skill such as LLM Evaluation is distinct from LLM.
-const skillName=text=>String(text).toLowerCase().normalize('NFKC').replace(/\s*\((?:programming language|software|framework|database)\)\s*$/i,'')
+const skillSuffix=/\s*\(([^()]*)\)\s*$/;
+const skillBase=text=>trim(String(text).replace(skillSuffix,''));
+const skillName=text=>skillBase(String(text).normalize('NFKC')).toLowerCase()
   .replace(/[^\p{L}\p{N}+#]+/gu,'');
 const singularSkill=text=>String(text).replace(/\bAPIs\b/gi,'API').replace(/\b([a-z]{3,}?)(?:ies|s)\b/gi,(word,stem)=>
   /(?:ss|us|is|as|js|ks)$/i.test(word)?word:/ies$/i.test(word)?stem+'y':stem);
 const skillAliases=new Map(skillNames.flatMap(names=>names.map(name=>[skillName(name),names])));
 export const workdaySkillAliases=skill=>skillAliases.get(skillName(skill))??skillAliases.get(skillName(singularSkill(skill)))??[skill];
 const canonicalSkill=skill=>skillName(singularSkill(workdaySkillAliases(skill)[0]));
-export const sameWorkdaySkill=(skill,label)=>canonicalSkill(skill)===canonicalSkill(label);
+function skillComparisonNames(value) {
+  const suffix=trim(skillSuffix.exec(String(value).normalize('NFKC'))?.[1]);
+  const names=[canonicalSkill(value)];
+  if(/^[A-Z][A-Z0-9+#.]*s?$/.test(suffix)) names.push(canonicalSkill(suffix));
+  return names;
+}
+export function sameWorkdaySkill(skill,label) {
+  const expected=skillComparisonNames(skill);
+  return skillComparisonNames(label).some(name=>name&&expected.includes(name));
+}
 export function pickWorkdaySkill(labels,skill) {
   const exact=labels.flatMap((label,index)=>skillName(label)===skillName(skill)?[index]:[]);
   if(exact.length) return exact.length===1?exact[0]:-1;
@@ -1536,9 +1552,11 @@ export function pickWorkdaySkill(labels,skill) {
   return matches.length===1?matches[0]:-1;
 }
 export function workdaySkillQueries(skill) {
-  const base=String(skill).replace(/\s*\([^)]*\)\s*$/,'');
-  const names=[base,...workdaySkillAliases(base)];
-  return [...new Set(names.filter(Boolean).map(singularSkill))].sort((a,b)=>a.length-b.length);
+  const base=skillBase(skill);
+  // One search per distinct name: case and a plural ending do not make a new query, and queries keep their spelling.
+  const seen=new Set();
+  return distinctValues([base,...workdaySkillAliases(base).map(skillBase)]).sort((a,b)=>a.length-b.length)
+    .filter(query=>{const key=skillName(singularSkill(query)); return !seen.has(key)&&seen.add(key);});
 }
 export function pickRegionOption(options,value) {
   const code=regionCode(value).toUpperCase(), name=US_STATES[code];
@@ -1622,7 +1640,9 @@ export function pickOption(options,value) {
     .replace(/\s*(?:Region specific:\s*)?\(United States(?: of America)?\)\s*$/i,''))),key);
   const want=variants(value);
   const exact=labels.flatMap((label,i)=>want.has(label)?[i]:[]);
-  if(exact.length) return unique(exact);
+  // A catalog can list one name several times ("University of Wisconsin - Madison", "…, Madison"); identical text is one choice.
+  const same=indexes=>indexes.length&&new Set(indexes.map(i=>labels[i])).size===1?indexes[0]:-1;
+  if(exact.length) return same(exact);
   if(['yes','no'].includes(key)) {
     const found=unique(labels.flatMap((label,i)=>label.startsWith(key+' ')?[i]:[]));
     if(found>=0) return found;
@@ -1630,7 +1650,7 @@ export function pickOption(options,value) {
   // "White (Not Hispanic or Latino)" does not name Hispanic or Latino.
   const named=options.map(option=>normalized(String(option).replace(/\(not [^)]*\)/gi,' ')));
   const contained=named.flatMap((label,i)=>[...want].some(item=>item.length>=3&&words(label).includes(words(item)))?[i]:[]);
-  if(contained.length) return unique(contained);
+  if(contained.length) return same(contained);
   for(const [answer,statement] of STATEMENTS) if(answer.test(key)) {
     const found=unique(labels.flatMap((label,i)=>statement.test(label)?[i]:[]));
     if(found>=0) return found;
@@ -1673,7 +1693,7 @@ export function pickStartDate(options,value,season=false,today=new Date()) {
   return -1;
 }
 
-const DEGREE_NAMES=new Map([
+export const DEGREE_NAMES=new Map([
   ['associate','associate s','associates','associate degree','associate s degree'],
   ['associate of arts','aa','a a'],['associate of science','as','a s'],
   ['bachelor','bachelor s','bachelors','bachelor degree','bachelor s degree','bachelors degree','baccalaureate'],
@@ -1689,24 +1709,30 @@ const degreeName=value=>{
   const key=normalized(value);
   return DEGREE_NAMES.get(key)??key;
 };
+const degreeLevel=name=>/^(?:juris )?(associate|bachelor|master|doctor)\b/.exec(name)?.[1];
 export function degreeChoice(value) {
-  const text=trim(value);
+  const text=trim(value).replace(/\s*\(or equivalent\)$/i,'');
   const suffix=/^(.+?)\s*\(([^()]+)\)?$/.exec(text);
+  if(!suffix) return degreeName(text);
+  const base=degreeName(suffix[1]), abbreviation=degreeName(suffix[2]);
   // Some Workday catalogs append the years associated with a degree level.
-  const years=suffix&&/^(?:associate|bachelor|master)$/.test(degreeName(suffix[1]))&&
+  const years=/^(?:associate|bachelor|master)$/.test(base)&&
     /^\+?\d+(?:\s+(?:to|or)\s+\+?\d+)?\s+(?:yrs?\.?|years?)$/i.test(suffix[2]);
-  return degreeName(suffix&&(years||degreeName(suffix[1])===degreeName(suffix[2]))?suffix[1]:text);
+  if(years||base===abbreviation) return base;
+  if(base===degreeLevel(abbreviation)&&DEGREE_NAMES.has(normalized(suffix[2]))) return abbreviation;
+  return degreeName(text);
 }
-export function pickWorkdayDegree(options,value,allowOther=true) {
+export function pickWorkdayDegree(options,value,allowOther=true,complete=true) {
   const indexes=(labels,name)=>labels.flatMap((label,index)=>label===name?[index]:[]);
   const unique=matches=>matches.length===1?matches[0]:-1;
+  const labels=options.map(degreeChoice), key=degreeChoice(value), level=degreeLevel(key);
   const exact=indexes(options.map(normalized),normalized(value));
   if(exact.length) return unique(exact);
-  const labels=options.map(degreeChoice), key=degreeChoice(value);
   const named=indexes(labels,key);
   if(named.length) return unique(named);
-  const level=/^(associate|bachelor|master|doctor)\b/.exec(key)?.[1];
-  if(!level||key===level) return -1;
+  // A generic level ("Master") takes the only option at that level (BS/MS/PhD -> MS) when the whole list is shown.
+  if(level&&key===level) return complete?unique(indexes(labels.map(degreeLevel),level)):-1;
+  if(!level) return -1;
   const broad=indexes(labels,level);
   return broad.length?unique(broad):allowOther?unique(indexes(labels,'other')):-1;
 }

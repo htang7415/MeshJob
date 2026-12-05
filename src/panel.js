@@ -499,7 +499,9 @@ function jobCard(app,prompt=true) {
   source.addEventListener('change',task(()=>updateDetails({source:source.value.trim()})));
   chooseDefaults(state.job);
   const resumes=state.materials.filter(row=>row.type==='resume');
-  const resume=select('resume',[['','No resume'],...resumes.map(row=>[row.id,versionLabel(row)]),[TAILORED,TAILORED_RESUME]],state.selected.resume,{'aria-label':'Resume',disabled:state.busy});
+  const savedResume=app?.materials?.resume;
+  const resume=select('resume',[['',savedResume?.external?versionLabel(savedResume):'No resume'],
+    ...resumes.map(row=>[row.id,versionLabel(row)]),[TAILORED,TAILORED_RESUME]],state.selected.resume,{'aria-label':'Resume',disabled:state.busy});
   resume.addEventListener('change',task(()=>busyWith(()=>chooseResume(resume.value))));
   const details=state.editing?el('div',{class:'stack compact'},
     input('company',job.company,{placeholder:'Company','aria-label':'Company'}),input('title',job.title,{placeholder:'Job title','aria-label':'Job title'}),
