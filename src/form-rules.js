@@ -184,29 +184,37 @@ function employerSponsorship(label) {
   return /\bas listed (?:above|in the (?:previous|prior) question)\b/.test(title)||
     /\b(?:stem opt|i 983|i 485|portability)\b/.test(normalized(previous))?(now?'sponsorshipNow':'sponsorshipFuture'):null;
 }
+const QUESTION_EXAMPLE=String.raw`\(\s*(?:e\.g\.|i\.e\.|for example\b|such as\b|including\b)(?:[^()]|\([^()]*\))*\)`;
+const INLINE_EXAMPLES=new RegExp(QUESTION_EXAMPLE,'gi');
+const TRAILING_EXAMPLES=new RegExp('\\?((?:\\s*'+QUESTION_EXAMPLE+'\\s*\\??)+)(?=\\s*(?:[*✱]*|\\(required\\))\\s*$)','i');
+const multipleQuestions=title=>title.indexOf('?')!==title.lastIndexOf('?');
 function questionParts(label) {
-  const text=String(label??'');
+  const raw=String(label??'');
+  // Keep the question mark that ends the prompt and discard punctuation belonging to its examples.
+  const example=TRAILING_EXAMPLES.exec(raw);
+  const text=example?raw.slice(0,example.index+1):raw;
   const end=text.indexOf('?');
   const details=text.slice(end+1).trim();
   if(end>=0&&(/^(?:f\s?or purposes of (?:the |this )|a relative\s*\/\s*affiliate is defined\b)/i.test(details)||
-      /^click\s+(?:here|the link)\s+for (?:more information|details)\.?\s*[*✱]?$/i.test(details)||
-      /^\((?:i\.e\.[^?]{1,100}|e\.g\.[^?]+)\)\s*[*✱]*$/i.test(details))) {
-    return {title:text.slice(0,end+1),details};
+      /^click\s+(?:here|the link)\s+for (?:more information|details)\.?\s*[*✱]?$/i.test(details))) {
+    return {title:text.slice(0,end+1).replace(INLINE_EXAMPLES,' '),details};
   }
-  return {title:text,details:''};
+  return {title:text.replace(INLINE_EXAMPLES,' '),details:example?.[1].trim()??'',example:!!example};
 }
 export function screeningQuestion(label) {
-  const {title,details}=questionParts(label);
+  const {title,details,example}=questionParts(label);
+  if(multipleQuestions(title)) return null;
   const compound=questionText(label);
   if(/^have you (?:ever|previously) (?:been an? (?:.+ employee|employee of .+)|worked for .+)\b/.test(compound)&&
     /\b(?:mergers? acquisitions?|predecessor(?:s| companies)?|joint ventures?)\b/.test(compound)&&!/\b(?:if yes|explain)\b/.test(compound))
     return {kind:'employmentHistory',...SCREENING.employmentHistory,details};
   if (title.includes('?')&&!/\?\s*(?:[*✱]|\(required\))?\s*$/i.test(title)) return null;
   const text=questionText(title);
-  const kind=employerSponsorship(label)??screeningTitles.get(text)??Object.keys(screeningPatterns).find(key=>screeningPatterns[key].test(text));
+  const kind=employerSponsorship(label)??employerSponsorship(title)??screeningTitles.get(text)??Object.keys(screeningPatterns).find(key=>screeningPatterns[key].test(text));
   if (kind==='relatives'&&/\b(?:if yes|if so|please|partner or company|competitors?)\b/.test(text)) return null;
   if (kind) return {kind,...SCREENING[kind],details};
-  if (/\bsponsor\w*\b/.test(text)&&!/^\(e\.g\./i.test(details)&&/\b(?:opt|i 140|portability)\b/.test(normalized(details))) return {kind:'immigration',...SCREENING.immigration,details};
+  if (/\bsponsor\w*\b/.test(text)&&(!example||/^\(i\.e\.[^?]{1,100}\)$/i.test(details))&&
+    /\b(?:opt|i 140|portability)\b/.test(normalized(details))) return {kind:'immigration',...SCREENING.immigration,details};
   return null;
 }
 const aliases=new Map(ANSWER_PRESETS.flatMap(preset=>(preset.aliases??[]).map(alias=>[questionText(alias),questionText(preset.question)])));
@@ -480,8 +488,9 @@ const INTENTS=[
   ['located',/^(?:are|do) you (?:currently )?(?:located|based|living|live|reside|residing) in\b/]
 ];
 const ASKS_YES_NO=/^(?:are|do|will|would|have|can|is|does)\b/;
+const ORACLE_SPONSORSHIP_SECTION=/^work authorization u s part ii will you now or in the future require sponsorship for employment visa status\b/;
 // "sponsorship from Odyssey for work authorization": the work authorization is what the sponsorship is for.
-const SPONSORED_STATUS=/\bsponsor\w*\b[^?.]{0,60}?\b(?:for|of|to obtain|to maintain)\s+(?:your\s+|a\s+)?(?:work|employment)\s+(?:authori[sz]ation|status|visa)\b|\b(?:work|employment) authori[sz]ation sponsorship\b/;
+const SPONSORED_STATUS=/\bsponsor\w*\b[^?.]{0,60}?\b(?:for|of|to (?:obtain|maintain|continue(?: or extend)?|extend))\s+(?:(?:your|a)\s+)?(?:current\s+)?(?:work|employment)\s+(?:authori[sz]ation|status|visa)\b|\b(?:work|employment) authori[sz]ation sponsorship\b/;
 const COMPOUND=/\b(?:not|without|explain|describe|if yes|if so|other than|relocat\w*|willing)\b/;
 // Keep legacy answers in backups while removing them from profile display and form filling.
 export function retiredWorkAnswer(label) {
@@ -495,15 +504,18 @@ export function workQuestion(label,job) {
   if(['immigration','sponsorshipNow','sponsorshipFuture'].includes(screeningQuestion(label)?.kind)) return null;
   const prompt=questionPrompt(label).replace(/\?\s*note:\s*(?:respond yes only if your work authorization is effective as of the date you complete this questionnaire|individuals with work authorization issued pursuant to their student visa)\b[\s\S]*$/i,'?');
   const {title}=questionParts(prompt);
-  if((title.match(/\?/g)??[]).length>1) return null;
+  if(multipleQuestions(title)) return null;
+  if(ORACLE_SPONSORSHIP_SECTION.test(questionText(title))) return null;
   const text=questionText(title.replace(/^[^:?]{1,40}:\s*/,''));
-  if(!ASKS_YES_NO.test(text)||COMPOUND.test(text)) return null;
+  const unqualified=text.replace(/ without restrictions?$/,'');
+  if(!ASKS_YES_NO.test(text)||COMPOUND.test(unqualified)) return null;
   // Documentation is a separate confirmation, and immigration filings include more than employer sponsorship.
   if(/\b(?:provide documentation|(?:any )?immigration filing)\b/.test(text)) return null;
   const employerSupport=/^will you require employer support to obtain or maintain authori[sz]ation to work in that country(?: e g work permit)?$/.test(text);
   let intents=employerSupport?['sponsorship']:INTENTS.filter(([,pattern])=>pattern.test(text)).map(([intent])=>intent);
-  if(intents.includes('sponsorship')&&SPONSORED_STATUS.test(text)) intents=intents.filter(intent=>intent!=='authorization');
-  if(intents.length!==1) return null;
+  if(intents.includes('sponsorship')&&SPONSORED_STATUS.test(text)&&!AUTHORIZATION_INTENT.test(text.replace(SPONSORED_STATUS,'')))
+    intents=intents.filter(intent=>intent!=='authorization');
+  if(intents.length!==1||intents[0]!=='authorization'&&text!==unqualified) return null;
   if(intents[0]==='citizen') {
     const country=citizenshipCountry(text);
     return country?{intent:'citizen',country,question:citizenQuestion(country)}:null;
@@ -535,8 +547,10 @@ export function workQuestion(label,job) {
 }
 // A question about working without sponsorship combines both saved US answers.
 export function unsponsoredRight(label,job,answers=[]) {
-  const text=questionText(label);
-  if(retiredWorkAnswer(label)||!ASKS_YES_NO.test(text)||!/\b(?:right|authori[sz]ed|eligible|permitted|entitled) to work\b/.test(text)||!/\bwithout\b[^?]*\bsponsor/.test(text)) return null;
+  const {title}=questionParts(label);
+  if(multipleQuestions(title)||retiredWorkAnswer(label)) return null;
+  const text=questionText(title);
+  if(!ASKS_YES_NO.test(text)||!/\b(?:right|authori[sz]ed|eligible|permitted|entitled) to work\b/.test(text)||!/\bwithout\b.*\bsponsor/.test(text)) return null;
   const authorized=savedAnswer(answers,authorizationQuestion(US));
   const sponsorship=sponsorshipStatus(US,answers,job).now;
   return /^no$/i.test(authorized??'')||/^yes$/i.test(sponsorship??'')?'No':/^yes$/i.test(authorized??'')&&/^no$/i.test(sponsorship??'')?'Yes':null;
@@ -1196,9 +1210,10 @@ function oraclePlan(field,answers,job,profile,usApplication) {
     const question=current?'Are you currently working at '+current[1]:'Have you ever worked for '+prior[1];
     return binary(saved(field.label)??formerEmployee(question,{...job,company},profile));
   }
-  const sponsorship=/^will you now or in the future require visa sponsorship e g h 1b or another employer sponsored work authorization to work in the united states$|^work authorization u s part ii will you now or in the future require sponsorship for employment visa status\b/;
+  const sponsorship=/^will you now or in the future require visa sponsorship e g h 1b or another employer sponsored work authorization to work in the united states$/;
   const contextual=/^please take note that candidates who intentionally falsify information\b.*\bwill you now or in the future require any form of visa sponsorship to work in the country of the position in which you are applying$/;
-  if(sponsorship.test(label)||contextual.test(label)&&usApplication) {
+  if(sponsorship.test(label)||ORACLE_SPONSORSHIP_SECTION.test(label)||contextual.test(label)&&usApplication) {
+    if(multipleQuestions(questionParts(field.label).title)) return [];
     const value=sponsorshipStatus(US,answers,job,field);
     return binary(saved(field.label)??(!value.conflict?value.combined:null));
   }
