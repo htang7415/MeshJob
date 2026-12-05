@@ -16,6 +16,38 @@ const extra={future:{enabled:true,detail:[false,null,{flag:undefined},undefined]
 const clear=()=>db.transaction('rw',db.tables,()=>Promise.all(db.tables.map(table=>table.clear())));
 beforeEach(clear);
 
+test('saving equivalent answers updates the existing row in its own scope without removing older rows',async()=>{
+  const canonical='Are you legally authorized to work in the United States?';
+  const alias='Are you currently authorized to work in the U.S.?';
+  const legacy={id:'legacy-auth',question:canonical,questionKey:'are you legally authorized to work in the united states',
+    value:'No',scope:'global',context:'',type:'radio',verified:true,revision:3,...extra};
+  await db.answers.bulkPut([legacy,{...legacy,id:'legacy-alias',question:alias,questionKey:'are you currently authorized to work in the u s'},
+    {...legacy,id:'other-role',scope:'role',context:'role-A'}]);
+  const saved=await saveAnswer({question:alias,value:'Yes',scope:'global'});
+  assert.equal(saved.id,legacy.id);
+  assert.equal(saved.revision,4);
+  assert.equal(saved.type,'radio');
+  assert.deepEqual(saved.future,extra.future);
+  assert.equal((await db.answers.get('legacy-alias')).value,'No');
+  assert.equal((await db.answers.get('other-role')).value,'No');
+  const other=await saveAnswer({question:alias,value:'Yes',scope:'role',context:'role-a'});
+  assert.notEqual(other.id,'other-role');
+  await assert.rejects(saveAnswer({id:'other-role',question:alias,value:'Yes',scope:'global'}),/already exists/);
+
+  const restriction=await saveAnswer({question:'Are you bound by a non-compete agreement?',value:'No',scope:'company',context:'Example Systems'});
+  const edited=await saveAnswer({question:'Are you currently bound by a non-competition agreement?',value:'Yes',scope:'company',context:'example systems'});
+  assert.equal(edited.id,restriction.id);
+  assert.equal(edited.revision,2);
+  const broad=await saveAnswer({question:'Do you have any non-compete, non-solicitation or other obligations that would limit your ability to perform this role?',
+    value:'No',scope:'company',context:'Example Systems'});
+  assert.notEqual(broad.id,restriction.id);
+  const custom=await saveAnswer({question:'Preferred shift?',value:'Day'});
+  assert.equal((await saveAnswer({question:'Preferred shift (optional)',value:'Evening'})).id,custom.id);
+  const timing=await saveAnswer({question:'Do you currently require visa sponsorship?',value:'No'});
+  assert.equal((await saveAnswer({question:'Do you currently require employer sponsorship in the United States?',value:'Yes'})).id,timing.id);
+  assert.notEqual((await saveAnswer({question:'Will you require sponsorship in the future?',value:'Yes'})).id,timing.id);
+});
+
 async function contents() {
   const data=Object.fromEntries(await Promise.all(db.tables.map(async table=>[table.name,await table.toArray()])));
   data.materials=await Promise.all(data.materials.map(async ({blob,...row})=>

@@ -117,7 +117,7 @@ export const ANSWER_PRESETS=[
     aliases:['Earliest start date','Earliest full-time start date','When can you start working full-time?','When would you be available to start full-time?']},
   // Routine screening questions use saved answers.
   {question:'Are you at least 18 years of age?',choices:yesNo,aliases:['Are you 18 years of age or older?','Are you 18 years or older?','Are you at least 18 years old?','Are you over 18?']},
-  {question:'Are you of legal age to work in the United States?',choices:yesNo},
+  {question:'Are you of legal age to work in the United States?',choices:yesNo,aliases:['Are you of legal working age in the United States?','Are you of legal age to work in the U.S.?']},
   {question:'Can you provide documentation of your identity and right to work in the United States?',choices:yesNo},
   {question:'Are you willing to undergo a background check?',choices:yesNo},
   {question:'Are you willing to take a drug test?',choices:yesNo},
@@ -149,6 +149,7 @@ const questionPrompt=value=>unnumbered(value)
 const VETERAN_KEY=questionText(VETERAN_QUESTION);
 const PROTECTED_VETERAN_QUESTION=/^(?:protected veteran status$|are you (?:a )?protected veteran\b|do you identify as (?:one of the following |a )?protected veterans?\b|(?:please )?(?:select|indicate|specify) your protected veteran status\b|if you believe you belong to any of the categories of protected veterans?\b.*\bplease indicate\b)/;
 const screeningTitles=new Map(Object.entries(SCREENING).map(([kind,rule])=>[questionText(rule.question),kind]));
+const relatedEmployee=/^(?:to avoid a conflict of interest we d like to know if you are|are you) related to a current (.+) employee$/;
 const screeningPatterns={
   immigration:/^will you now or in the future require support or sponsorship for an immigration related employment benefit$/,
   diploma:/^(?:do you have|have you earned) (?:a )?(?:completed )?(?:high school diploma or (?:a )?ged|ged or (?:a )?high school diploma)$/,
@@ -162,7 +163,7 @@ const screeningPatterns={
   activeMilitary:/^are you (?:actively serving as a member of the|(?:currently|actively) serving in the) military (?:in )?(?:any country|worldwide)$/,
   debarment:/^have you (?:at any time|ever) been debarred or suspended from (?:participation in )?government contracting or (?:have you been notified that such action is pending|received notice that either action is pending)$/,
   clearance:/^do you (?:have|hold) (?:an? |any )?(?:current|active|valid) security clearance$/,
-  obligations:/^are you subject to any non competition or other contractual or legal obligation\b.*\b(?:perform|performing)\b/,
+  obligations:/^are you subject to any non competition or other contractual or legal obligation\b.*\b(?:perform|performing)\b|^are you (?:currently )?bound by a non compet(?:e|ition) agreement or any other agreement or clause that would restrict your ability to accept an employment offer from .+$|^do you have (?:a|any) non compet(?:e|ition) non solicitation or other obligations? that (?:would|could) limit your ability to (?:perform|accept) (?:this|the) (?:job|role|position)$/,
   priorRoles:/^if you (?:previously )?worked (?:for|at) .+ was it as (?:an? )?associate\b.*\bintern\b.*\bcontractor\b|^have you ever worked (?:for|at) .+ in the following capacity$/,
   essential:/^can you perform the essential (?:functions|duties) (?:of (?:this|the) (?:position|role|job)|outlined in (?:this|the) job description) with or without reasonable accommodations?$/,
   outside:/^do you (?:currently )?have an outside business or are you employed (?:with|by) another company that you intend to continue$/,
@@ -210,7 +211,8 @@ export function screeningQuestion(label) {
     return {kind:'employmentHistory',...SCREENING.employmentHistory,details};
   if (title.includes('?')&&!/\?\s*(?:[*✱]|\(required\))?\s*$/i.test(title)) return null;
   const text=questionText(title);
-  const kind=employerSponsorship(label)??employerSponsorship(title)??screeningTitles.get(text)??Object.keys(screeningPatterns).find(key=>screeningPatterns[key].test(text));
+  const kind=employerSponsorship(label)??employerSponsorship(title)??screeningTitles.get(text)??
+    (relatedEmployee.test(text)?'relatives':Object.keys(screeningPatterns).find(key=>screeningPatterns[key].test(text)));
   if (kind==='relatives'&&/\b(?:if yes|if so|please|partner or company|competitors?)\b/.test(text)) return null;
   if (kind) return {kind,...SCREENING[kind],details};
   if (/\bsponsor\w*\b/.test(text)&&(!example||/^\(i\.e\.[^?]{1,100}\)$/i.test(details))&&
@@ -239,15 +241,19 @@ const families=[
   [text=>/^(?:what is your (?:earliest )?(?:available )?start date|when (?:can|could) you start (?:a new role|this (?:job|role|position))|when (?:are|would) you (?:be )?available to (?:start|begin))$/.test(text),START_KEY],
   [text=>/^(?:earliest (?:available )?start date|available start date|start date availability)$/.test(text),START_KEY],
   [text=>/^(?:open to relocation|willing(?:ness)? to relocat(?:e|ion)|relocation willingness)$/.test(text),questionText('Are you open to relocation?')],
+  [text=>/^(?:what is your )?current (?:work permit or visa|work visa|visa) type$/.test(text),questionText('United States: Work permit or visa type')],
+  [text=>/^(?:what is the basis of your (?:current )?(?:u s |us )?work authori[sz]ation|(?:u s |us )work authorization basis)$/.test(text),questionText('United States: Authorization basis')],
+  [text=>/^(?:please (?:select|indicate) your )?(?:lgbtq(?:ia)? status|lgbtq(?:ia)? self identification)$/.test(text),questionText('Do you identify as LGBTQ+?')],
   [text=>/^(?:how many )?years of (?:professional |work )?experience(?: do you have)?$/.test(text),questionText('Years of professional experience')],
   [text=>/^(?:what are your )?(?:preferred )?(?:gender )?pronouns(?: (?:she her hers|he him his|they them theirs|etc))*$/.test(text),questionText('What are your pronouns?')],
   [text=>/^(?:i identify my )?sexual orientation(?: as)?$/.test(text),questionText('How would you describe your sexual orientation? (Mark all that apply)')],
   [text=>SALARY.test(text)&&SALARY_ASK.test(text)&&!SALARY_NOT.test(text)&&text.split(' ').length<=24,questionText('What are your salary expectations?')],
   // Screening questions in the company's words ("Are you at least 18 years of age?", "Do you have any relatives employed by Brambles?").
-  ...[[/\b(?:18|eighteen)\b.*\b(?:age|old|older)\b|\bover (?:the age of )?18\b/,'Are you at least 18 years of age?'],
-    [/\bbackground (?:check|screen\w*|investigation)\b/,'Are you willing to undergo a background check?'],[/\bdrug (?:test\w*|screen\w*)\b/,'Are you willing to take a drug test?'],
+  ...[[/^are you (?:(?:at least )?(?:18|eighteen)(?: years(?: of age| old)?)?(?: or older)?|over (?:the age of )?18)$/,'Are you at least 18 years of age?'],
+    [/^(?:are you willing to|would you be willing to|will you consent to|do you consent to) (?:undergo |submit(?: to)? |complete |take )?(?:an? )?(?:pre employment )?background (?:check|screening|investigation)(?: during the hiring process)?$/,'Are you willing to undergo a background check?'],
+    [/^(?:are you willing to|would you be willing to|will you consent to|do you consent to) (?:undergo |submit(?: to)? |complete |take )?(?:an? )?(?:pre employment )?drug (?:test|screen|screening)(?: during the hiring process)?$/,'Are you willing to take a drug test?'],
     [/\b(?:relatives?|family members?|related to)\b.*\b(?:work|works|working|employed|employee|employees)\b/,'Do you have relatives working at this company?'],
-    [/\bnon compete\b(?!.*\bnon solicitation\b)/,'Are you bound by a non-compete agreement?']]
+    [/^are you (?:currently )?bound by (?:a |any )?non compet(?:e|ition) agreements?$/,'Are you bound by a non-compete agreement?']]
     .map(([pattern,question])=>[text=>/^(?:are|do|have|will|would|can|is)\b/.test(text)&&pattern.test(text)&&text.split(' ').length<=24,questionText(question)]),
   [text=>/^(?:at (?:the )?time of (?:this |your )?application|when you apply) are you (?:at least )?(?:18|eighteen) years (?:of age|old)(?: or older)?$/.test(text),questionText('Are you at least 18 years of age?')],
   [text=>/^i identify my (?:race ethnicity|race or ethnicity|race|ethnicity) as(?: please mark all that apply)?$/.test(text),RACE_KEY],
@@ -508,7 +514,8 @@ export function workQuestion(label,job) {
   if(ORACLE_SPONSORSHIP_SECTION.test(questionText(title))) return null;
   const text=questionText(title.replace(/^[^:?]{1,40}:\s*/,''));
   const unqualified=text.replace(/ without restrictions?$/,'');
-  if(!ASKS_YES_NO.test(text)||COMPOUND.test(unqualified)) return null;
+  if(!ASKS_YES_NO.test(text)||COMPOUND.test(unqualified)||
+    /\b(?:(?:18|eighteen) (?:years?|or older)|legal (?:working |minimum )?age)\b/.test(text)) return null;
   // Documentation is a separate confirmation, and immigration filings include more than employer sponsorship.
   if(/\b(?:provide documentation|(?:any )?immigration filing)\b/.test(text)) return null;
   const employerSupport=/^will you require employer support to obtain or maintain authori[sz]ation to work in that country(?: e g work permit)?$/.test(text);
@@ -560,6 +567,9 @@ export function jobQuestion(label,job) {
   const work=workQuestion(label,job);
   return work?.question?questionText(work.question):fieldQuestion(label);
 }
+export const canonicalAnswerKey=(question,questionKey)=>jobQuestion(question||questionKey);
+const US_WORK_KEYS=new Set([authorizationQuestion(US),...[undefined,'now','future'].map(timing=>sponsorshipQuestion(US,timing))]
+  .map(questionText));
 // Pick a preferred city first, then narrow to US offices when a single city did not decide it.
 const OFFICE_WORDS=/\b(?:office|location|hub|site|city)\b/;
 const OFFICE_ASK=/\b(?:applying (?:for|to)|apply (?:for|to)|which|select|choose|preferred|prefer|interested in|like to work|work (?:from|out of|in))\b/;
@@ -605,7 +615,11 @@ export function workplaceQuestion(label) {
   if(/\brelocat/.test(text)&&!/\b(?:currently|based in|located in|live in|at your own expense)\b/.test(text)) return {intent:'relocation'};
   return null;
 }
-const savedAnswer=(answers,question)=>answers.find(row=>row.verified&&row.scope==='global'&&fieldQuestion(row.questionKey)===questionText(question))?.value;
+const savedAnswer=(answers,question)=>{
+  const key=questionText(question);
+  return answers.find(row=>row.verified&&row.scope==='global'&&(fieldQuestion(row.questionKey)===key||
+    US_WORK_KEYS.has(key)&&canonicalAnswerKey(row.question,row.questionKey)===key))?.value;
+};
 // Days a week the user can be in the office: their answer, else none when they only want remote work.
 export function officeDaysAllowed(answers=[],preferences={}) {
   const value=savedAnswer(answers,'How many days a week can you work in the office?');
@@ -866,7 +880,8 @@ function matchingAnswers(field,question,answers,job) {
     '(?: (?:incorporated|inc|llc|llp|limited|ltd|corp|corporation|co|company))?\\b','g');
   const companyQuestion=key=>key.replace(companyReference,'this employer');
   return answers.filter(answer=>answer.verified && !retiredWorkAnswer(answer.question??answer.questionKey) &&
-    (fieldQuestion(answer.questionKey)===question || company&&answer.scope==='company'&&
+    (fieldQuestion(answer.questionKey)===question || US_WORK_KEYS.has(question)&&canonicalAnswerKey(answer.question,answer.questionKey)===question ||
+      company&&answer.scope==='company'&&
       companyQuestion(fieldQuestion(answer.questionKey))===companyQuestion(question)) &&
     (!field.type||answer.type==='any'||answer.type===field.type) &&
     (answer.scope==='global'&&!applicationOnlyAnswer(answer.question??answer.questionKey) ||
@@ -947,7 +962,7 @@ function savedConsentChoice(value) {
   if (screeningValue(value)) return {binary:true};
   return /^(?:i )?(?:agree|acknowledge|confirm|attest|understand)$/.test(normalized(value))?{attestation:'affirm'}:{exact:true};
 }
-function veteranStatus(value) {
+export function veteranStatus(value) {
   const label=normalized(value);
   const text=label.replace(/^(?:yes|no) (?=i )/,'');
   if (/^(?:i )?(?:prefer not to (?:answer|say|disclose)|(?:do not|don t) (?:wish|want) to (?:answer|self identify|disclose)|decline to (?:answer|self identify|disclose))$/.test(text)) return 'decline';
@@ -1093,8 +1108,6 @@ function usCitizenOrPermanentResident(answers) {
 function workdayQuestionAnswer(field,answers,job) {
   const label=questionText(field.label);
   const usJob=usStatus(job)==='us'&&!job.countries?.some(country=>country!==US);
-  if(usJob&&/^are you of legal age to work in the country (?:in which|where) (?:this|the) (?:position|job) (?:is|will be) based$/.test(label))
-    return savedAnswer(answers,'Are you of legal age to work in the United States?');
   if(usJob&&/^if you are offered employment by .+ can you provide documentation establishing your identity and right to work in the country where this position will be based$/.test(label))
     return savedAnswer(answers,'Can you provide documentation of your identity and right to work in the United States?');
   if(/^export control are you a u s citizen or national lawful permanent resident or have been approved for refugee or asylee status by the u s government\b/.test(label)) {
@@ -1102,6 +1115,8 @@ function workdayQuestionAnswer(field,answers,job) {
   }
   return null;
 }
+const contextualLegalAge=/^are you of legal age to work in the country (?:in which|where) (?:this|the) (?:position|job) (?:is|will be) based$/;
+const legalAgeAnswer=(field,answers,job)=>answerFor(field,questionText('Are you of legal age to work in the United States?'),answers,job)?.value;
 function screeningFact(kind,profile,job,applications) {
   if (kind==='diploma') return (profile.education??[]).some(({degree,current,end})=>!current&&
     (!end||Date.parse(end)<=Date.now())&&/^(?:high school diploma|ged|general educational development(?: credential| diploma)?)$/.test(normalized(degree)));
@@ -1113,16 +1128,24 @@ function screeningFact(kind,profile,job,applications) {
 }
 function screeningPlan(field,rule,{profile,answers,job,applications}) {
   if(rule.kind==='priorRoles'&&field.type==='checkboxes') return priorRolesPlan(field,rule,answers,job,profile);
+  const related=rule.kind==='relatives'&&relatedEmployee.exec(questionText(field.label))?.[1];
+  if(related&&employmentName(related)!==employmentName(job.company)) return [];
   const matching=matchingAnswers(field,questionText(rule.question),answers,job).filter(answer=>
     rule.scope==='role'?answer.scope==='role':!rule.companyOnly||answer.scope==='company');
   const scoped=matching.filter(answer=>answer.scope!=='global');
   const fact=screeningFact(rule.kind,profile,job,applications);
   const saved=bestAnswer(scoped.length?scoped:matching);
-  const confirmed=screeningValue(saved?.value);
+  // An explicit global No can answer the plain current-employee question. Broader definitions and
+  // positive answers still require employer-specific evidence.
+  const legacy=related&&answers.filter(answer=>
+    answer.verified&&answer.scope==='global'&&(!answer.type||answer.type==='any'||answer.type===field.type)&&
+    questionText(answer.question??answer.questionKey)===questionText(SCREENING.relatives.question));
+  const legacyNo=!matching.length&&legacy?.length&&legacy.every(answer=>screeningValue(answer.value)==='no');
+  const confirmed=legacyNo?'no':screeningValue(saved?.value);
   if (matching.length&&!confirmed || fact&&confirmed==='no') return [];
   const value=confirmed?(confirmed==='yes'?'Yes':'No'):(fact?'Yes':null);
   if (!value||field.options?.length&&pickBinaryOption(field.options,value)<0) return [];
-  return [{id:field.id,value,authority:saved?'verified':'profile',binary:true}];
+  return [{id:field.id,value,authority:saved||legacyNo?'verified':'profile',binary:true}];
 }
 // Use the local date in the format expected by the signature field.
 export function todayValue(field) {
@@ -1191,7 +1214,7 @@ function oraclePlan(field,answers,job,profile,usApplication) {
     return plan(value&&options[pickSourceOption(options,[value,...(SOURCE_KINDS[kind]??[])],'Other')]);
   }
   if(label==='do you meet the legal minimum age requirement for the location of the position in which you are applying')
-    return binary(saved(field.label)??(usApplication?saved('Are you of legal age to work in the United States?'):null));
+    return binary(saved(field.label)??(usApplication?legalAgeAnswer(field,answers,job):null));
   if(label==='how many years of related work experience do you have that is applicable to this position') {
     const value=saved(field.label)??saved('Years of professional experience');
     if(options.includes(value)) return plan(value);
@@ -1357,8 +1380,9 @@ export function createFillPlan(fields,{profile={},answers=[],job={},applications
         ...(binaryField(field)&&screeningValue(verified.value)&&(field.workday||workQuestion(field.label,job))?{binary:true}:{}),
         ...(date?{startDate:true,season:usStatus(job)==='us'}:{})}];
     }
-    if((field.workday||job.provider==='workday')&&binaryField(field)) {
-      const value=workdayQuestionAnswer(field,answers,job);
+    if(binaryField(field)) {
+      const value=contextualLegalAge.test(question)&&locationStatus==='us'&&!job.countries?.some(country=>country!==US)?
+        legalAgeAnswer(field,answers,job):(field.workday||job.provider==='workday')?workdayQuestionAnswer(field,answers,job):null;
       if(value&&(!field.options?.length||pickBinaryOption(field.options,value)>=0))
         return [{id:field.id,value,authority:'verified',binary:true}];
     }

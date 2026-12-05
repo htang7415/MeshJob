@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Reuse verified answers for common screening questions, update existing answers when saving equivalent wording in the same scope, and add an offline Answers audit.
 - Autofill common U.S. work authorization and sponsorship questions, including SmartRecruiters prompts with an extra question mark after a visa example.
 - Fill and save missing experience and education entries on SmartRecruiters oneclick applications, including dates and current status. Commit City, Office location, and exact or custom history suggestions, and replace semicolons with commas in experience descriptions. Fill phone country code and email confirmation, and attach the selected PDF in the required Resume section while leaving the resume parser untouched. Read the full labels on Preliminary questions and use saved answers to select screening, gender, and race or ethnicity options.
 - MeshJob is distributed on GitHub only: remove the Chrome Web Store install and migration steps, the store build (`npm run build:store`), its permission notes and the store-only About text.

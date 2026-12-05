@@ -1,6 +1,6 @@
 import { db } from './db.js';
 import { hash, list, normalized, nowISO, trim, uid } from './domain.js';
-import { ANSWER_QUESTION_LIMIT, fieldQuestion } from './form-rules.js';
+import { ANSWER_QUESTION_LIMIT, canonicalAnswerKey, fieldQuestion } from './form-rules.js';
 
 async function readPdf(bytes,signal) {
   const pdf=await import(chrome.runtime.getURL('pdf-runtime.mjs'));
@@ -71,17 +71,25 @@ export async function saveAnswer(raw) {
     const scope=['company','global','role'].includes(raw.scope)?raw.scope:old?.scope??'global';
     const context=scope==='global'?'':trim(raw.context??old?.context).slice(0,240);
     const question=trim(raw.question).slice(0,ANSWER_QUESTION_LIMIT), questionKey=fieldQuestion(question);
-    const value=String(raw.value??'').trim().slice(0,6000), type=old?.type??'any';
+    const value=String(raw.value??'').trim().slice(0,6000);
     if (!questionKey||!value) throw new Error('Enter a question and answer.');
     if (scope==='company'&&!context) throw new Error('Enter the employer name.');
     if (scope==='role'&&!context) throw new Error('Open a tracked application to save this answer.');
-    const equivalents=await db.answers.filter(row=>fieldQuestion(row.questionKey)===questionKey&&
-      row.scope===scope&&normalized(row.context)===normalized(context)&&row.type===type).toArray();
-    old??=equivalents[0];
-    const answer={id:old?.id??uid(),question,questionKey,scope,context,type,value,verified:true,
+    const canonical=canonicalAnswerKey(question,questionKey);
+    const inScope=row=>row.scope===scope&&(scope==='global'||(scope==='company'?
+      normalized(row.context)===normalized(context):row.context===context));
+    const equivalent=row=>canonicalAnswerKey(row.question,row.questionKey)===canonical||
+      normalized(row.questionKey)===normalized(questionKey);
+    if(old&&(!inScope(old)||!equivalent(old))&&await db.answers.filter(row=>inScope(row)&&equivalent(row)).first())
+      throw new Error('An answer for this question already exists in this scope. Edit that answer directly.');
+    if(!old) {
+      const matches=await db.answers.filter(row=>inScope(row)&&equivalent(row)).toArray();
+      old=matches.find(row=>normalized(row.question||row.questionKey)===canonical)??matches[0];
+    }
+    const answer={...old,id:old?.id??uid(),question:!raw.id&&old?.question||question,
+      questionKey:!raw.id&&old?.questionKey||questionKey,scope,context,type:old?.type??'any',value,verified:true,
       revision:(old?.revision??0)+1,updatedAt:nowISO()};
     await db.answers.put(answer);
-    await db.answers.bulkDelete(equivalents.filter(row=>row.id!==answer.id).map(row=>row.id));
     return answer;
   });
 }
