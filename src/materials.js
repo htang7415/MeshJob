@@ -1,6 +1,6 @@
 import { db } from './db.js';
 import { hash, list, normalized, nowISO, trim, uid } from './domain.js';
-import { ANSWER_QUESTION_LIMIT, canonicalAnswerKey, fieldQuestion } from './form-rules.js';
+import { ANSWER_QUESTION_LIMIT, canonicalAnswerKey, fieldQuestion, knownAnswerKey, oppositeBinary, sponsorshipQuestion, workQuestion } from './form-rules.js';
 
 async function readPdf(bytes,signal) {
   const pdf=await import(chrome.runtime.getURL('pdf-runtime.mjs'));
@@ -70,27 +70,43 @@ export async function saveAnswer(raw) {
     let old=raw.id?await db.answers.get(raw.id):null;
     const scope=['company','global','role'].includes(raw.scope)?raw.scope:old?.scope??'global';
     const context=scope==='global'?'':trim(raw.context??old?.context).slice(0,240);
-    const question=trim(raw.question).slice(0,ANSWER_QUESTION_LIMIT), questionKey=fieldQuestion(question);
-    const value=String(raw.value??'').trim().slice(0,6000);
+    const prompt=trim(raw.question).slice(0,ANSWER_QUESTION_LIMIT), work=workQuestion(prompt);
+    const question=work?.negative?work.question:prompt, questionKey=fieldQuestion(question);
+    const response=String(raw.value??'').trim().slice(0,6000);
+    const value=work?.negative?oppositeBinary(response):response;
     if (!questionKey||!value) throw new Error('Enter a question and answer.');
     if (scope==='company'&&!context) throw new Error('Enter the employer name.');
     if (scope==='role'&&!context) throw new Error('Open a tracked application to save this answer.');
-    const canonical=canonicalAnswerKey(question,questionKey);
+    const canonical=knownAnswerKey(question);
     const inScope=row=>row.scope===scope&&(scope==='global'||(scope==='company'?
       normalized(row.context)===normalized(context):row.context===context));
-    const equivalent=row=>canonicalAnswerKey(row.question,row.questionKey)===canonical||
-      normalized(row.questionKey)===normalized(questionKey);
-    if(old&&(!inScope(old)||!equivalent(old))&&await db.answers.filter(row=>inScope(row)&&equivalent(row)).first())
+    const equivalent=row=>fieldQuestion(row.questionKey)===questionKey||
+      !!canonical&&knownAnswerKey(row.question||row.questionKey)===canonical;
+    const matches=await db.answers.filter(row=>inScope(row)&&equivalent(row)).toArray();
+    if(old&&(!inScope(old)||!equivalent(old))&&matches.length)
       throw new Error('An answer for this question already exists in this scope. Edit that answer directly.');
-    if(!old) {
-      const matches=await db.answers.filter(row=>inScope(row)&&equivalent(row)).toArray();
-      old=matches.find(row=>normalized(row.question||row.questionKey)===canonical)??matches[0];
-    }
-    const answer={...old,id:old?.id??uid(),question:!raw.id&&old?.question||question,
-      questionKey:!raw.id&&old?.questionKey||questionKey,scope,context,type:old?.type??'any',value,verified:true,
+    old??=matches.find(row=>normalized(row.question||row.questionKey)===canonical)??matches[0];
+    const keepQuestion=!raw.id&&!workQuestion(old?.question||old?.questionKey)?.negative;
+    const answer={...old,id:old?.id??uid(),question:keepQuestion&&old?.question||question,
+      questionKey:keepQuestion&&old?.questionKey||questionKey,scope,context,type:old?.type??'any',value,verified:true,
       revision:(old?.revision??0)+1,updatedAt:nowISO()};
     await db.answers.put(answer);
+    await db.answers.bulkDelete(matches.filter(row=>row.id!==answer.id).map(row=>row.id));
     return answer;
+  });
+}
+
+export async function saveSponsorshipAnswers(country,{now,future,legacy}) {
+  const combined=legacy&&now!=='Yes'&&future!=='Yes'&&!(now==='No'&&future==='No')?'Yes':'';
+  await db.transaction('rw',db.answers,async()=>{
+    for(const [timing,value] of [['now',now],['future',future],[undefined,combined]]) {
+      const question=sponsorshipQuestion(country,timing);
+      if(value) await saveAnswer({question,value,scope:'global'});
+      else {
+        const key=canonicalAnswerKey(question);
+        await db.answers.filter(row=>row.verified&&row.scope==='global'&&canonicalAnswerKey(row.question,row.questionKey)===key).delete();
+      }
+    }
   });
 }
 

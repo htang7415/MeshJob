@@ -4,8 +4,8 @@ import { beforeEach, test } from 'node:test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { db } from '../src/db.js';
 import { DEFAULTS, hash } from '../src/domain.js';
-import { ANSWER_QUESTION_LIMIT } from '../src/form-rules.js';
-import { materialFor, saveAnswer, versionLabel } from '../src/materials.js';
+import { ANSWER_QUESTION_LIMIT, fieldQuestion, sponsorshipStatus } from '../src/form-rules.js';
+import { materialFor, saveAnswer, saveSponsorshipAnswers, versionLabel } from '../src/materials.js';
 import { applicationCSV, csvPreview, importApplicationCSV, makeBackup, previewBackup, restoreBackup } from '../src/portability.js';
 import { saveApplication, setTailoredResume } from '../src/tracker.js';
 import { detectSource } from '../src/sources.js';
@@ -16,19 +16,19 @@ const extra={future:{enabled:true,detail:[false,null,{flag:undefined},undefined]
 const clear=()=>db.transaction('rw',db.tables,()=>Promise.all(db.tables.map(table=>table.clear())));
 beforeEach(clear);
 
-test('saving equivalent answers updates the existing row in its own scope without removing older rows',async()=>{
+test('saving equivalent answers updates the existing row and removes same-scope duplicates',async()=>{
   const canonical='Are you legally authorized to work in the United States?';
   const alias='Are you currently authorized to work in the U.S.?';
   const legacy={id:'legacy-auth',question:canonical,questionKey:'are you legally authorized to work in the united states',
     value:'No',scope:'global',context:'',type:'radio',verified:true,revision:3,...extra};
-  await db.answers.bulkPut([legacy,{...legacy,id:'legacy-alias',question:alias,questionKey:'are you currently authorized to work in the u s'},
+  await db.answers.bulkPut([legacy,{...legacy,id:'legacy-alias',question:alias,questionKey:'are you currently authorized to work in the u s',type:'combobox'},
     {...legacy,id:'other-role',scope:'role',context:'role-A'}]);
   const saved=await saveAnswer({question:alias,value:'Yes',scope:'global'});
   assert.equal(saved.id,legacy.id);
   assert.equal(saved.revision,4);
   assert.equal(saved.type,'radio');
   assert.deepEqual(saved.future,extra.future);
-  assert.equal((await db.answers.get('legacy-alias')).value,'No');
+  assert.equal(await db.answers.get('legacy-alias'),undefined);
   assert.equal((await db.answers.get('other-role')).value,'No');
   const other=await saveAnswer({question:alias,value:'Yes',scope:'role',context:'role-a'});
   assert.notEqual(other.id,'other-role');
@@ -46,6 +46,46 @@ test('saving equivalent answers updates the existing row in its own scope withou
   const timing=await saveAnswer({question:'Do you currently require visa sponsorship?',value:'No'});
   assert.equal((await saveAnswer({question:'Do you currently require employer sponsorship in the United States?',value:'Yes'})).id,timing.id);
   assert.notEqual((await saveAnswer({question:'Will you require sponsorship in the future?',value:'Yes'})).id,timing.id);
+});
+
+test('save removes duplicate stored field keys without merging unrelated custom keys',async()=>{
+  const custom={question:'Preferred shift?',value:'Day',scope:'global',type:'any',verified:true};
+  await db.answers.bulkPut([
+    {...custom,id:'original',questionKey:'preferred shift'},
+    {...custom,id:'duplicate',questionKey:'Preferred shift (optional)'},
+    {...custom,id:'different-key',questionKey:'preferred weekday shift'}
+  ]);
+  const saved=await saveAnswer({id:'original',question:custom.question,value:'Evening'});
+  assert.equal(saved.value,'Evening');
+  assert.deepEqual(await db.answers.toCollection().primaryKeys(),['different-key','original']);
+});
+
+test('confirming sponsorship removes conflicting rows for the same timing',async()=>{
+  const country='United States';
+  const rows=[
+    ['now','Do you currently require employer sponsorship in the United States?','No'],
+    ['now-alias','Do you currently need visa sponsorship?','Yes'],
+    ['future','Will you require employer sponsorship in the United States in the future?','No'],
+    ['combined','Will you now or in the future require employer sponsorship in the United States?','No']
+  ].map(([id,question,value])=>({id,question,questionKey:fieldQuestion(question),value,scope:'global',type:'any',verified:true}));
+  const company={...rows[1],id:'company',scope:'company',context:'Example Systems'};
+  await db.answers.bulkPut([...rows,company]);
+  assert.deepEqual(sponsorshipStatus(country,rows),{conflict:true});
+  await saveSponsorshipAnswers(country,{now:'Yes',future:''});
+  const saved=await db.answers.toArray();
+  assert.deepEqual(saved.map(row=>row.id),['company','now']);
+  assert.deepEqual(sponsorshipStatus(country,saved),{now:'Yes',future:'',combined:'Yes'});
+});
+
+test('saving a negated sponsorship question updates the same timing with reversed polarity',async()=>{
+  const question='Will you require sponsorship in the future?';
+  const original=await saveAnswer({question,value:'Yes'});
+  const revised=await saveAnswer({question:'Will you NOT need visa sponsorship in the future?',value:'Yes'});
+  assert.equal(revised.id,original.id);
+  assert.equal(revised.question,question);
+  assert.equal(revised.value,'No');
+  assert.equal((await db.answers.count()),1);
+  assert.deepEqual(sponsorshipStatus('United States',[revised]),{now:'',future:'No',combined:''});
 });
 
 async function contents() {

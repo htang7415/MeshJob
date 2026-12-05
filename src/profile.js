@@ -3,7 +3,7 @@ import { COUNTRY_OPTIONS, localSlot, searchTimes, structuredValue } from './doma
 import { ANSWER_PRESETS, ANSWER_QUESTION_LIMIT, applicationOnlyAnswer, calendarDate, canonicalAnswerKey, citizenshipCountries, CITIZENSHIPS, fieldKey, fieldQuestion, legacyCitizenshipCountry, PROFILE_KEYS, retiredWorkAnswer, sponsorshipQuestion, sponsorshipStatus, startDateQuestion } from './form-rules.js';
 import { PRICES, PRICE_VERSION } from './intelligence.js';
 import { MAIL_CHECK_MINUTES, MAIL_PROVIDERS } from './mail.js';
-import { removeMaterial, saveAnswer, storeMaterial, versionLabel } from './materials.js';
+import { removeMaterial, saveAnswer, saveSponsorshipAnswers, storeMaterial, versionLabel } from './materials.js';
 import { previewBackup, restoreBackup } from './portability.js';
 import { badge,button,check,dataTable,dateLabel,el,elements,field,formDialog,input,link,money,paragraph,permit,readTokens,rpc,select,task,textarea,toast,tokenField } from './ui.js';
 import { compareReleaseVersion } from './version.js';
@@ -196,15 +196,7 @@ function sponsorshipRow(country,answers,displayed) {
     field('Required in the future',select('future',[['','Not set'],'Yes','No'],status.future??'')),
     status.combined==='Yes'&&status.now!=='Yes'&&status.future!=='Yes'&&check('legacy','Keep Yes for combined questions when timing is unknown',true)
   ],async values=>{
-    const combined=values.legacy&&values.now!=='Yes'&&values.future!=='Yes'&&!(values.now==='No'&&values.future==='No')?'Yes':'';
-    await db.transaction('rw',db.answers,async()=>{
-      const current=await db.answers.filter(answer=>answer.verified&&answer.scope==='global'&&keys.includes(canonicalAnswerKey(answer.question,answer.questionKey))).toArray();
-      for(const [index,value] of [values.now,values.future,combined].entries()) {
-        const matching=current.filter(answer=>canonicalAnswerKey(answer.question,answer.questionKey)===keys[index]);
-        if(value) await saveAnswer({question:questions[index],value,scope:'global'});
-        else await db.answers.bulkDelete(matching.map(answer=>answer.id));
-      }
-    });
+    await saveSponsorshipAnswers(country,values);
     toast('Sponsorship saved.');
   });
   return el('li',{class:'answer-row'},el('span',{class:'answer-label'},title),answerValue(summary),

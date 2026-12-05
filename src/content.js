@@ -1098,7 +1098,7 @@ import { attachmentResult } from './attachment-result.js';
     }
     const index=attestation?pickAttestationOption(labels,attestation):month?pickSourceOption(labels,[value,String(Number(value)),month,month.slice(0,3)]):
       degree?pickOption(labels,degreeSearch(value)):startDate?pickStartDate(labels,value,season):choices?pickSourceOption(labels,choices,fallback):veteran?pickVeteranOption(labels,veteran):agree?agreeOption(labels):
-      (authority==='messaging'?pickMessagingOption:binary?pickBinaryOption:race?pickRaceOption:pickOption)(labels,value);
+      (binary?pickBinaryOption:authority==='messaging'?pickMessagingOption:race?pickRaceOption:pickOption)(labels,value);
     return index>=0?nodes[index]:sourceFallback?nodes[pickWorkdaySourceFallback(labels,workdaySource)]:null;
   }
   const phoneFlag=node=>node?.querySelector('.iti__flag')?.getAttribute('class')?.match(/\biti__([a-z]{2})\b/)?.[1];

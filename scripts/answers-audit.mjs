@@ -6,8 +6,8 @@ import { countryName, httpUrl, normalized } from '../src/domain.js';
 import { choiceTypes, company, country, fakeProfile, providers, questions, screeningCorpus, usJob } from '../test/fixtures/screening-corpus.mjs';
 import {
   ANSWER_PRESETS, agreeOption, applicationOnlyAnswer, calendarDate, canonicalAnswerKey, citizenshipCountries,
-  createFillPlan, fieldKey, fieldQuestion, pickAttestationOption, pickBinaryOption, pickMessagingOption, pickOption, pickRaceOption,
-  pickSourceOption, pickStartDate, pickVeteranOption, pickWorkdaySourceFallback, radioOptionLabel, retiredWorkAnswer, sponsorshipStatus, veteranStatus
+  createFillPlan, fieldKey, fieldQuestion, oppositeBinary, pickAttestationOption, pickBinaryOption, pickMessagingOption, pickOption, pickRaceOption,
+  pickSourceOption, pickStartDate, pickVeteranOption, pickWorkdaySourceFallback, radioOptionLabel, retiredWorkAnswer, sponsorshipStatus, veteranStatus, workQuestion
 } from '../src/form-rules.js';
 
 export function screeningField(row,provider,type) {
@@ -23,12 +23,13 @@ export function plannedChoice(field,entry) {
   let index=exact?(exactMatches.length===1?exactMatches[0]:-1):
     attestation?pickAttestationOption(labels,attestation):startDate?pickStartDate(labels,value,season):
     choices?pickSourceOption(labels,choices,fallback):veteran?pickVeteranOption(labels,veteran):agree?agreeOption(labels):
-    (authority==='messaging'?pickMessagingOption:binary?pickBinaryOption:race?pickRaceOption:pickOption)(labels,value);
+    (binary?pickBinaryOption:authority==='messaging'?pickMessagingOption:race?pickRaceOption:pickOption)(labels,value);
   if(index<0&&sourceFallback) index=pickWorkdaySourceFallback(labels,workdaySource);
   return field.options[index]??null;
 }
 
 const keyFor=question=>canonicalAnswerKey(question);
+const ageAuthorizationKeys=[questions.age,questions.authorization].map(keyFor);
 const canonical=row=>canonicalAnswerKey(row.question,row.questionKey);
 const labelOf=row=>row.question||row.questionKey;
 const presets=new Map(ANSWER_PRESETS.map(preset=>[keyFor(preset.question),preset]));
@@ -134,11 +135,12 @@ function optionSets(label,key,inventory) {
 function expectedFor(probe,field,job,inventory) {
   if(probe.reason||probe.providerOnly&&job.provider!==probe.provider) return null;
   const key=probe.canonical&&keyFor(probe.canonical);
-  const derive=probe.derive??'';
+  const derive=probe.derive??(normalized(probe.label)===normalized(questions.relatives)?'relatives':'');
   const timing=timingKeys.indexOf(key);
   const nationality=derive.startsWith('citizen:')?derive.slice(8):null;
   const citizenshipKeys=nationality?[keyFor('Are you a citizen of '+nationality+'?')]:[];
-  const candidates=inventory.filter(item=>[key,...citizenshipKeys,...(timing>=0?timingKeys:[])].includes(item.key)&&
+  const candidates=inventory.filter(item=>[key,...citizenshipKeys,...(timing>=0?timingKeys:[]),
+    ...(derive==='ageAuthorization'?ageAuthorizationKeys:[])].includes(item.key)&&
     item.row.verified&&!item.retired&&inScope(item.row,job)&&(item.row.type==='any'||item.row.type===field.type)&&
     (item.row.scope!=='global'||!applicationOnlyAnswer(labelOf(item.row))||
       derive==='relatives'&&normalized(labelOf(item.row))===normalized(questions.relatives)));
@@ -152,15 +154,24 @@ function expectedFor(probe,field,job,inventory) {
   const best=(question,items)=>bestRow(question,items)?.value??null;
   let value=best(key);
   let flags={};
-  if(derive==='employment') value=probe.expected; // This case uses the fixture's employment history only.
+  if(derive==='employment'&&!candidates.length) value=probe.expected;
   if(derive==='relatives') {
     const scoped=candidates.filter(item=>item.row.scope!=='global');
     value=scoped.length?best(key,scoped.filter(item=>usable.includes(item))):pickBinaryOption(binary,value)===1?'No':null;
     flags={binary:true};
   }
+  if(derive==='ageAuthorization') {
+    value=ageAuthorizationKeys.every(question=>pickBinaryOption(binary,best(question))===0)?'Yes':null;
+    flags={binary:true};
+  }
+  if(probe.negativeOnly) {
+    value=pickBinaryOption(binary,value)===1?'No':null;
+    flags={binary:true};
+  }
   if(timing>=0) {
     const status=sponsorshipStatus(country,usable.map(item=>item.row),job,field);
     value=status[['now','future','combined'][timing]];
+    if(workQuestion(field.label,job)?.negative) value=oppositeBinary(value);
     flags={binary:true};
   }
   if(nationality) {
@@ -206,6 +217,7 @@ function runAudit(rows) {
   for(const probe of probes) {
     const exact=fieldQuestion(probe.label);
     const candidates=[...new Set([probe.canonical&&keyFor(probe.canonical),keyFor(probe.label),exact,
+      ...(probe.derive==='ageAuthorization'?ageAuthorizationKeys:[]),
       ...(probe.topic==='combined'||timingKeys.includes(keyFor(probe.label))?timingKeys:[])].flatMap(key=>byKey.get(key)??[]))];
     const scoped=probe.scopeRow?[probe.scopeRow]:[null,...new Map(candidates.filter(({row})=>row.scope!=='global')
       .map(({row})=>[scopeKey(row),row])).values()];
