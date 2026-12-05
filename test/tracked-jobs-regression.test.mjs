@@ -311,21 +311,26 @@ test('Workday numbered requisitions with different titles stay visible on the sa
   assert.equal(trackedJobs([distinct],[numbered]).has(distinct.id),false);
 });
 
-test('P5 | Workday suffix stripping alone cannot merge different full requisitions',()=>{
+test('P5 | Workday numbered copies require matching titles and year-based IDs stay distinct',()=>{
   const posting=(site,id,ref,role=title)=>({...named,id,title:role,
     url:`https://example.wd1.myworkdayjobs.com/${site}/job/Texas/Engineer_${ref}`});
-  for(const [base,copy] of [['R123456','R123456-2'],['R2024','R2024-15'],['1218496','1218496-2']]) {
+  for(const [base,copy] of [['R123456','R123456-2'],['R-1234','R-1234-1'],['1218496','1218496-2']]) {
     const app=posting('External','app',base);
     const job=posting('Careers','copy',copy,'  PLATFORM  ENGINEER ');
     assert.equal(trackedJobs([job],[app]).get(job.id),app,copy);
     assert.equal(trackedJobs([{...job,title:'Security Engineer'}],[app]).has(job.id),false,copy);
     assert.equal(trackedJobs([{...job,title:''}],[app]).has(job.id),false,copy);
   }
-  for(const [first,second] of [['REQ-2024-01','REQ-2024-02'],['REQ-2024','REQ-2024-01'],['JR-1001','JR-1002']]) {
+  for(const [first,second] of [
+    ['REQ2024-01','REQ2024-02'],['2024-01','2024-02'],['REQ-2024-01','REQ-2024-02'],
+    ['REQ-2024','REQ-2024-01'],['R2024','R2024-15'],['JR-1001','JR-1002']
+  ]) {
     const app=posting('External','app',first);
     for(const site of ['External','Careers']) {
       const job=posting(site,'other',second);
       assert.equal(trackedJobs([job],[app]).has(job.id),false,second);
+      const legacyKey='workday-req:example:'+first.toLowerCase().replace(/-\d{1,2}$/,'');
+      assert.equal(trackedJobs([{...job,keys:[legacyKey]}],[{...app,keys:[legacyKey]}]).has(job.id),false,second);
     }
   }
 });

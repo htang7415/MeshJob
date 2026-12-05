@@ -1528,7 +1528,7 @@ export const skillNames=[
 ];
 const skillSuffix=/\s*\(([^()]*)\)\s*$/;
 const skillBase=text=>trim(String(text).replace(skillSuffix,''));
-const skillName=text=>skillBase(String(text).normalize('NFKC')).toLowerCase()
+const skillName=text=>String(text).normalize('NFKC').toLowerCase()
   .replace(/[^\p{L}\p{N}+#]+/gu,'');
 const singularSkill=text=>String(text).replace(/\bAPIs\b/gi,'API').replace(/\b([a-z]{3,}?)(?:ies|s)\b/gi,(word,stem)=>
   /(?:ss|us|is|as|js|ks)$/i.test(word)?word:/ies$/i.test(word)?stem+'y':stem);
@@ -1536,10 +1536,17 @@ const skillAliases=new Map(skillNames.flatMap(names=>names.map(name=>[skillName(
 export const workdaySkillAliases=skill=>skillAliases.get(skillName(skill))??skillAliases.get(skillName(singularSkill(skill)))??[skill];
 const canonicalSkill=skill=>skillName(singularSkill(workdaySkillAliases(skill)[0]));
 function skillComparisonNames(value) {
-  const suffix=trim(skillSuffix.exec(String(value).normalize('NFKC'))?.[1]);
-  const names=[canonicalSkill(value)];
-  if(/^[A-Z][A-Z0-9+#.]*s?$/.test(suffix)) names.push(canonicalSkill(suffix));
-  return names;
+  const text=String(value).normalize('NFKC');
+  const suffix=trim(skillSuffix.exec(text)?.[1]).toLowerCase();
+  if(!suffix) return [canonicalSkill(text)];
+  const base=skillBase(text), name=canonicalSkill(base), alias=canonicalSkill(suffix);
+  if(/^(?:programming language|language|software|framework|library|machine learning library|database|tool|platform|cloud)$/.test(suffix)||
+    alias===name) return [name];
+  const initials=(base.match(/[\p{L}\p{N}]+/gu)??[]).map(word=>word[0]).join('').toLowerCase();
+  if(initials.length<2||suffix!==initials&&suffix!==initials+'s') return [canonicalSkill(text)];
+  // An abbreviation already used by a different known skill cannot link the two skills.
+  return workdaySkillAliases(initials).length>1||workdaySkillAliases(suffix).length>1?
+    [name]:[name,canonicalSkill(initials),alias];
 }
 export function sameWorkdaySkill(skill,label) {
   const expected=skillComparisonNames(skill);
@@ -1632,7 +1639,10 @@ export function pickPhoneCountry(options,value,country,regions=[]) {
   const home=country?matches.filter(choice=>named(choice,country)):[];
   return home.length===1?home[0].index:-1;
 }
-export function pickOption(options,value) {
+const rawOption=value=>trim(value).toLowerCase();
+export const pickOption=(options,value)=>pickMatchingOption(options,value,rawOption);
+export const pickWorkdaySchool=(options,value)=>pickMatchingOption(options,value,normalized);
+function pickMatchingOption(options,value,duplicateKey) {
   const labels=options.map(normalized);
   const unique=indexes=>indexes.length===1?indexes[0]:-1;
   const key=normalized(value);
@@ -1640,9 +1650,11 @@ export function pickOption(options,value) {
     .replace(/\s*(?:Region specific:\s*)?\(United States(?: of America)?\)\s*$/i,''))),key);
   const want=variants(value);
   const exact=labels.flatMap((label,i)=>want.has(label)?[i]:[]);
-  // A catalog can list one name several times ("University of Wisconsin - Madison", "…, Madison"); identical text is one choice.
-  const same=indexes=>indexes.length&&new Set(indexes.map(i=>labels[i])).size===1?indexes[0]:-1;
-  if(exact.length) return same(exact);
+  const same=indexes=>indexes.length&&new Set(indexes.map(i=>duplicateKey(options[i]))).size===1?indexes[0]:-1;
+  if(exact.length) {
+    const literal=exact.every(i=>labels[i]===key)?exact.filter(i=>duplicateKey(options[i])===duplicateKey(value)):[];
+    return same(literal.length?literal:exact);
+  }
   if(['yes','no'].includes(key)) {
     const found=unique(labels.flatMap((label,i)=>label.startsWith(key+' ')?[i]:[]));
     if(found>=0) return found;
@@ -1655,7 +1667,7 @@ export function pickOption(options,value) {
     const found=unique(labels.flatMap((label,i)=>statement.test(label)?[i]:[]));
     if(found>=0) return found;
   }
-  return PARENT[key]?pickOption(options,PARENT[key]):-1;
+  return PARENT[key]?pickMatchingOption(options,PARENT[key],duplicateKey):-1;
 }
 export function pickRaceOption(options,value) {
   // Some radio labels append the reporting definition to the category name.
@@ -1711,7 +1723,7 @@ const degreeName=value=>{
 };
 const degreeLevel=name=>/^(?:juris )?(associate|bachelor|master|doctor)\b/.exec(name)?.[1];
 export function degreeChoice(value) {
-  const text=trim(value).replace(/\s*\(or equivalent\)$/i,'');
+  const text=trim(value).replace(/\s*\(or equivalent\)$/i,'').replace(/\s+in\s+.+$/i,'');
   const suffix=/^(.+?)\s*\(([^()]+)\)?$/.exec(text);
   if(!suffix) return degreeName(text);
   const base=degreeName(suffix[1]), abbreviation=degreeName(suffix[2]);

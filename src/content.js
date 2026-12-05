@@ -1,5 +1,5 @@
 import { amazonPosting, canonicalUrl, comeetPosting, companyFromLogo, companyFromPageTitle, countryName, distinctValues, httpUrl, JOB_DESCRIPTION_LIMIT, normalized, trim, workdayEmployer, workdayPageCompany, workdayTenant, pageChromeText, siteCompany } from './domain.js';
-import { ANSWER_QUESTION_LIMIT, agreeOption, applicationAttestation, cleanLabel, consentField, privacyAgreement, criticalField, degreeChoice, degreeSearch, educationField, experienceDateKey, fieldKey, fieldQuestion, embeddedApplication, learnable, notificationPreference, oracleEvaluationConsent, pickAttestationOption, pickBinaryOption, pickDegree, pickLocationOption, pickMessagingOption, pickOption, pickOracleCounty, pickOraclePostal, pickPhoneCountry, pickRaceOption, pickRegionOption, pickSourceOption, pickStartDate, pickVeteranOption, pickWorkdayDegree, pickWorkdaySkill, pickWorkdaySourceFallback, pickWorkdayStudy, radioOptionLabel, receiptSignature, RECEIPT_SELECTORS, registrationEmailField, requiredLabel, sameWorkdaySkill, screeningQuestion, todayValue, workdayConsent, workdayDegreeField, workdayLinkKey, workdayPhoneParts, workdaySchoolField, workdaySchoolQueries, workdaySkillQueries, workdayStudyField } from './form-rules.js';
+import { ANSWER_QUESTION_LIMIT, agreeOption, applicationAttestation, cleanLabel, consentField, privacyAgreement, criticalField, degreeChoice, degreeSearch, educationField, experienceDateKey, fieldKey, fieldQuestion, embeddedApplication, learnable, notificationPreference, oracleEvaluationConsent, pickAttestationOption, pickBinaryOption, pickDegree, pickLocationOption, pickMessagingOption, pickOption, pickOracleCounty, pickOraclePostal, pickPhoneCountry, pickRaceOption, pickRegionOption, pickSourceOption, pickStartDate, pickVeteranOption, pickWorkdayDegree, pickWorkdaySchool, pickWorkdaySkill, pickWorkdaySourceFallback, pickWorkdayStudy, radioOptionLabel, receiptSignature, RECEIPT_SELECTORS, registrationEmailField, requiredLabel, sameWorkdaySkill, screeningQuestion, todayValue, workdayConsent, workdayDegreeField, workdayLinkKey, workdayPhoneParts, workdaySchoolField, workdaySchoolQueries, workdaySkillQueries, workdayStudyField } from './form-rules.js';
 import { selectWorkdaySource } from './workday-source.js';
 import { fillOwnership, refreshOwnedFill } from './fill-ownership.js';
 import { attachmentResult } from './attachment-result.js';
@@ -675,12 +675,14 @@ import { attachmentResult } from './attachment-result.js';
     if(resumeAttachments.length===1&&!result.some(row=>row.type==='file'&&fieldKey(row)==='resume')) resumeAttachments[0].workdayResumeAttachment=true;
     return workday&&normalized(getStep())==='my experience'?result:result.slice(0,200);
   }
-  const waitingFor = (read,ms=1100) => new Promise(resolve=>{
+  const waitingFor = (read,ms=1100,poll=0) => new Promise(resolve=>{
     const immediate = read();
     if (immediate) {resolve(immediate);return;}
-    const observer = new MutationObserver(()=>{const value=read();if(value) stop(value);});
+    const check=()=>{const value=read();if(value) stop(value);};
+    const observer = new MutationObserver(check);
     const timer = setTimeout(()=>stop(read()),ms);
-    function stop(value){observer.disconnect();clearTimeout(timer);resolve(value);}
+    const interval = poll?setInterval(check,poll):null;
+    function stop(value){observer.disconnect();clearTimeout(timer);clearInterval(interval);resolve(value);}
     for(const root of applicationRoots()) observer.observe(root===doc?doc.documentElement:root,
       {childList:true,characterData:true,subtree:true,attributes:true});
   });
@@ -1076,6 +1078,11 @@ import { attachmentResult } from './attachment-result.js';
     const available=new Set(options);
     return options.filter(option=>!available.has(option.parentElement?.closest(selector)));
   }
+  function workdayDegreeListComplete(list) {
+    const options=workdayOptions(list,true);
+    const size=Number(options[0]?.getAttribute('aria-setsize'));
+    return size>0&&size<=options.length;
+  }
   function workdaySearchInput(node,widget) {
     const local=[...widget.querySelectorAll('input[data-automation-id="searchBox"]')].find(visible);
     if(local) return local;
@@ -1098,9 +1105,10 @@ import { attachmentResult } from './attachment-result.js';
     },700);
     return workdaySearchInput(node,widget);
   }
-  async function searchWorkday(input,query,active,current=()=>input,hasResult=()=>false,resultDelay=0) {
+  async function searchWorkday(input,query,active,current=()=>input,hasResult=()=>false,resultDelay=0,onSearch) {
     if(!active()||!input) return false;
     input.focus({preventScroll:true});
+    onSearch?.();
     setNative(input,query,'value',false);
     await nextTask();
     const search=current();
@@ -1122,15 +1130,12 @@ import { attachmentResult } from './attachment-result.js';
     const target=workdayPopup(input,widget)?.contains(focused)?focused:input;
     for(const type of ['keydown','keyup']) target.dispatchEvent(new KeyboardEvent(type,{key:'Escape',code:'Escape',keyCode:27,bubbles:true,cancelable:true}));
   }
-  async function fillSkills(node,skills,active,steps) {
+  async function fillSkills(node,skills,active,steps,attempt={}) {
     const widget=skillPicker(node);
     if(!widget||node.value||!skills?.length) throw new Error('Finish editing this skills field manually.');
     const observe=workdayPromptTrace(node,widget,steps);
     const isSelected=skill=>selectedSkills(widget).some(value=>sameWorkdaySkill(skill,value));
-    const match=(input,skill)=>{
-      const options=workdayOptions(workdayPopup(input,widget));
-      return options[pickWorkdaySkill(options.map(workdayOptionLabel),skill)];
-    };
+    const match=(options,skill)=>options[pickWorkdaySkill(options.map(workdayOptionLabel),skill)];
     const attempted=new Set();
     for(const skill of skills) {
       if(!active()) break;
@@ -1140,23 +1145,37 @@ import { attachmentResult } from './attachment-result.js';
         const input=await openWorkdaySearch(node,widget);
         if(!input||input.value) break;
         const current=()=>workdaySearchInput(node,widget);
-        if(!await searchWorkday(input,query,active,current,search=>!!match(search,skill))) {
+        const started=()=>{attempt.searched=true;};
+        if(!await searchWorkday(input,query,active,current,search=>!!match(workdayOptions(workdayPopup(search,widget)),skill),0,started)) {
           closeWorkdaySearch(workdaySearchInput(node,widget)??input,widget,query);
           continue;
         }
         attempted.add(skill);
+        let count=-1, changedAt=0;
         const choice=await waitingFor(()=>{
-          const current=workdaySearchInput(node,widget)??input;
-          if(!active()||current.value&&current.value!==query) return true;
-          return match(current,skill);
-        },3500);
+          const search=current()??input;
+          if(!active()||search.value&&search.value!==query) return true;
+          const list=workdayPopup(search,widget);
+          if(!list||list.getAttribute('aria-busy')==='true'||search.getAttribute('aria-busy')==='true') {
+            count=-1;
+            return false;
+          }
+          const options=workdayOptions(list);
+          const found=match(options,skill);
+          if(found) return found;
+          if(!options.length&&/^\s*(?:no items|no results(?: found)?)[.!]?\s*$/i.test(list.textContent)) return true;
+          const now=performance.now();
+          if(options.length!==count) {count=options.length;changedAt=now;}
+          // An empty list without a no-results message may still be loading.
+          return options.length>0&&now-changedAt>=300;
+        },3500,50);
         observe('search results',[],{query});
         if(choice instanceof Element) {
           const box=[...choice.querySelectorAll('input[type="checkbox"],[role="checkbox"]')].find(visible);
           const target=box??choice.querySelector(WORKDAY_OPTION_LABEL)??choice;
           if(!picked(target)&&safeClick(target)) await waitingFor(()=>!active()||isSelected(skill),1500);
         }
-        // No early stop: a tenant may list nothing for "ML" yet list "Machine Learning". Queries are few and deduped.
+        // Try the next alias even when this query has no match.
         closeWorkdaySearch(workdaySearchInput(node,widget)??input,widget,query);
       }
     }
@@ -1335,12 +1354,13 @@ import { attachmentResult } from './attachment-result.js';
     const phoneCountry=fieldKey(row)==='phoneCountry';
     const degree=workdayDegreeField(row), region=fieldKey(row)==='region';
     const match=phoneCountry?(labels,value)=>pickPhoneCountry(labels,value,entry.country):
-      degree?(labels,value)=>pickWorkdayDegree(labels,value,false):region?pickRegionOption:
-      study?pickWorkdayStudy:entry.startDate?(labels,value)=>pickStartDate(labels,value,entry.season):entry.binary?pickBinaryOption:pickOption;
+      degree?(labels,value,complete=false)=>pickWorkdayDegree(labels,value,false,complete):region?pickRegionOption:
+      study?pickWorkdayStudy:school?pickWorkdaySchool:entry.startDate?(labels,value)=>pickStartDate(labels,value,entry.season):entry.binary?pickBinaryOption:pickOption;
     let group=null, selectedLabel='';
     const pick=()=>{
-      const options=items(), labels=options.map(workdayOptionLabel);
-      for(const choice of choices) { const index=match(labels,choice); if(index>=0) return options[index]; }
+      const popup=list(), options=workdayOptions(popup), labels=options.map(workdayOptionLabel);
+      const complete=degree&&workdayDegreeListComplete(popup);
+      for(const choice of choices) { const index=match(labels,choice,complete); if(index>=0) return options[index]; }
       if(school||study||degree||region||phoneCountry||entry.binary) return null;
       // No choice named alike: the first word list that marks exactly one choice ("careers", "job sites").
       for(const word of words) {
@@ -1528,7 +1548,7 @@ import { attachmentResult } from './attachment-result.js';
     await waitingFor(()=>!active()||selected());
     return Object.assign(selected,{live:true});
   }
-  async function setField(node,row,entry,active,steps) {
+  async function setField(node,row,entry,active,steps,skillAttempt) {
     const existingCombo=row.type==='combobox'&&existingCombobox(node);
     const cxCombo=existingCombo&&row.oracle&&oracleCombo(node);
     let raw=entry.value;
@@ -1543,7 +1563,7 @@ import { attachmentResult } from './attachment-result.js';
     const value = existingCombo?raw:inputFormat(node,row,raw);
     const verifySource=(verify,label)=>Object.assign(verify,{sourceFallback:entry.sourceFallback&&
       pickSourceOption([label],entry.choices)<0?trim(label):undefined});
-    if (row.type==='skill-picker') return fillSkills(node,entry.skills,active,steps);
+    if (row.type==='skill-picker') return fillSkills(node,entry.skills,active,steps,skillAttempt);
     if (row.type==='prompt') {
       const widget=workdayPrompt(node);
       const tokens=[...widget?.querySelectorAll('[data-automation-id="selectedItem"]')??[]];
@@ -1814,9 +1834,7 @@ import { attachmentResult } from './attachment-result.js';
         if (entry.place) return placeOption();
         if (workdayDegree) {
           const list=popup(), options=workdayOptions(list);
-          const setSize=Number(options[0]?.getAttribute('aria-setsize')??0);
-          const rendered=list?.querySelectorAll('[role="option"]').length??0;
-          const complete=setSize<=rendered;
+          const complete=workdayDegreeListComplete(list);
           return options[pickWorkdayDegree(options.map(workdayOptionLabel),value,allowFallback&&complete,complete)];
         }
         const options=items();
@@ -2145,8 +2163,9 @@ import { attachmentResult } from './attachment-result.js';
             error:row.workday&&rejected(node,row)?'Review the existing value on the page.':undefined});continue;
         }
         const promptTrace=message.tracePrompts&&(row.type==='prompt'||row.type==='skill-picker'||row.workday&&node.matches(WORKDAY_LIST))?[]:undefined;
+        const skillAttempt=row.type==='skill-picker'?{searched:false}:undefined;
         try {
-          const verify = await setField(node,row,entry,active,promptTrace);
+          const verify = await setField(node,row,entry,active,promptTrace,skillAttempt);
           if(verify.attachmentOutcome) {
             remember(node,row,entry,verify);
             results.push({id:row.id,label:row.label});
@@ -2160,8 +2179,8 @@ import { attachmentResult } from './attachment-result.js';
           if(retained||verify.retry) remember(node,row,entry,verify);
           results.push({id:row.id,label:row.label,state:passing?'filled':'failed',file:passing?entry.file?.name:undefined,fallback:passing&&!!(verify.fallback||verify.sourceFallback)||undefined,
             sourceFallback:passing&&verify.sourceFallback||undefined,
-            promptTrace,materialText:passing&&entry.authority==='reviewed'&&row.type==='textarea',error:passing?undefined:'The page did not retain or accept the value.'});
-        } catch(error) {results.push({id:row.id,label:row.label,state:'failed',error:error.message,promptTrace});}
+            promptTrace,...skillAttempt,materialText:passing&&entry.authority==='reviewed'&&row.type==='textarea',error:passing?undefined:'The page did not retain or accept the value.'});
+        } catch(error) {results.push({id:row.id,label:row.label,state:'failed',error:error.message,promptTrace,...skillAttempt});}
       }
       // A value the page's framework rejects is undone on its next render, so every fill is read again after one.
       await new Promise(resolve=>setTimeout(resolve,30));
