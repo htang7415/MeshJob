@@ -1,6 +1,6 @@
 import { db, guarded, normalizeIntegrationConsent, requireIntegrationConsent, settings, updateSettings } from './db.js';
 import { CATALOG } from './catalog.js';
-import { amazonPosting, ATS_ORIGINS, canonicalUrl, comeetPosting, httpUrl, list, normalized, nowISO, publicUrl, searchTimes, sponsorshipEvidence, uid, workableApplication } from './domain.js';
+import { amazonPosting, amazonSubmitted, ATS_ORIGINS, canonicalUrl, comeetPosting, httpUrl, list, normalized, nowISO, publicUrl, searchTimes, sponsorshipEvidence, uid, workableApplication } from './domain.js';
 import { ANSWER_QUESTION_LIMIT, applicationOnlyAnswer, consentField, criticalField, embeddedApplication, learnedAnswerTarget, pickOption, preferenceQuestion, PROFILE_KEYS, screeningQuestion } from './form-rules.js';
 import { addMail, disconnectMail, getMailToken, gmailHttp, graphHttp, MAIL_PROVIDERS, mailClient, redirectUri } from './mail.js';
 import { portableConfig } from './portability.js';
@@ -200,6 +200,19 @@ async function pageMessage(message,sender) {
     return appendEvent({id:'ats-receipt:'+state.appId,applicationId:state.appId,kind:'ats-receipt',stage:'Applied',at:nowISO(),...evidence});
   }
   return null;
+}
+// Amazon's applicant portal confirms a submit on its own success page. Its job ID names the posting, so the listed job
+// becomes an Applied application even when the submit click was not seen (spec 6).
+async function amazonReceipt(message,sender) {
+  const posting=sender.frameId===0&&sender.url===message.page&&amazonSubmitted(sender.url);
+  if(!posting) return null;
+  const listing='https://www.amazon.jobs/en/jobs/'+posting.id;
+  const existing=await findPlatformApplication(listing);
+  const job=existing?null:await findJob([posting.key],[]);
+  const application=existing??(job?(await saveApplication(null,{jobId:job.id,stage:'Preparing'})).application:null);
+  if(!application) return null;
+  return appendEvent({id:'ats-receipt:'+application.id,applicationId:application.id,kind:'ats-receipt',stage:'Applied',at:nowISO(),
+    url:listing,signature:'Thank you for your application'});
 }
 const fileRef=async name=>{
   const found=(await db.materials.filter(row=>row.name===name).toArray()).sort((a,b)=>b.revision-a.revision)[0];
@@ -641,7 +654,8 @@ const handlers={
 chrome.runtime.onMessage.addListener((message,sender,respond)=>{
   if(sender.id!==chrome.runtime.id || !message?.type) return false;
   const fromUI = sender.url?.startsWith(base) && /\/(?:dashboard|panel)\.html(?:[?#]|$)/.test(sender.url);
-  const operation=fromUI ? Object.hasOwn(handlers,message.type)&&handlers[message.type] : ['page:receipt','page:intent'].includes(message.type) ? value=>pageMessage(value,sender) : null;
+  const operation=fromUI ? Object.hasOwn(handlers,message.type)&&handlers[message.type] : ['page:receipt','page:intent'].includes(message.type) ? value=>pageMessage(value,sender) :
+    message.type==='page:amazon-submitted' ? value=>amazonReceipt(value,sender) : null;
   if(!operation) return false;
   void Promise.resolve().then(()=>operation(message)).then(value=>respond({ok:true,value}),error=>respond({ok:false,error:String(error.message??error).slice(0,600)}));
   return true;

@@ -459,6 +459,32 @@ test('Amazon applications leave Discover after a tracked submit or manual confir
     assert.equal(await marked.locator('time').getAttribute('datetime'),localDate);
   } finally {await close();}
 });
+// Real-world bug (2026-12-05): Amazon's form submits on account.amazon.jobs, which MeshJob never saw.
+test('Amazon portal success page tracks the listed job as applied without a tracked submit click',async()=>{
+  const {context,dashboard,close}=await contextFor(baseDist,'amazon-portal');
+  const req='90000140', url='https://www.amazon.jobs/en/jobs/'+req+'/software-development-engineer-neuron-graph-compiler';
+  const title='Software Development Engineer, Neuron Graph Compiler', at=new Date().toISOString();
+  const success='https://account.amazon.jobs/en-US/applicant/jobs/'+req+'/summary?result=success';
+  const card=dashboard.locator('.job-row').filter({has:dashboard.locator('a[href="'+url+'"]')});
+  try {
+    await rpc(dashboard,'settings:update',{config:defaultConfig});
+    await rpc(dashboard,'mode:set',{mode:'Paused'});
+    await putInStore(dashboard,'jobs',{id:'neuron',title,url,urls:[url],keys:['amazon-jobs:'+req],company:'Amazon',active:true,official:true,
+      firstSeenAt:at,postedAt:at,location:'Seattle, WA'});
+    await dashboard.reload();
+    await card.waitFor();
+    for(const target of [success,success.replace('result=success','result=pending')]) await context.route(target,route=>route.fulfill({contentType:'text/html',
+      body:'<title>Thank you for your application | Amazon.jobs</title><h1>Thank you for your application</h1>'}));
+    const portal=await context.newPage();
+    await portal.goto(success.replace('result=success','result=pending'));
+    await portal.waitForTimeout(800);
+    assert.equal(await card.count(),1);
+    await portal.goto(success);
+    await card.waitFor({state:'hidden'});
+    await dashboard.getByRole('link',{name:'Tracker',exact:true}).click();
+    await dashboard.getByRole('row').filter({hasText:title}).getByText('Applied',{exact:true}).waitFor();
+  } finally {await close();}
+});
 test('Comeet fills a verified iframe and tracks a manually submitted application',async()=>{
   const dir=join(run,'comeet-extension');
   await cp(baseDist,dir,{recursive:true});

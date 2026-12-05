@@ -4,7 +4,7 @@ import { copyFile, cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promi
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { zipSync } from 'fflate';
-import { AMAZON_HOSTS, ATS_ORIGINS, LIST_ORIGINS } from '../src/domain.js';
+import { AMAZON_HOSTS, AMAZON_PORTAL_HOST, ATS_ORIGINS, LIST_ORIGINS } from '../src/domain.js';
 import { ATLASSIAN_BOARD_ORIGINS, JIBE_BOARD_ORIGINS, OFFICIAL_FEED_ORIGINS, ORACLE_BOARD_ORIGINS, PUBLIC_CAREER_INDEXES } from '../src/default-job-boards.js';
 import { BUNDLED_LEAD_ORIGINS } from '../src/priority-employers.js';
 
@@ -41,9 +41,9 @@ const manifest={
   minimum_chrome_version:'120',permissions:['activeTab','scripting','storage','alarms','notifications','sidePanel','declarativeContent'],
   optional_permissions:['identity','webNavigation'],optional_host_permissions:['https://*/*'],
   host_permissions:[...ATS_ORIGINS,...LIST_ORIGINS,...PUBLIC_CAREER_INDEXES.map(source=>source.origin+'/*'),...ORACLE_BOARD_ORIGINS,...JIBE_BOARD_ORIGINS,...ATLASSIAN_BOARD_ORIGINS,...OFFICIAL_FEED_ORIGINS,...BUNDLED_LEAD_ORIGINS],
-  content_scripts:[{matches:AMAZON_HOSTS.flatMap(host=>[
+  content_scripts:[{matches:[...AMAZON_HOSTS.flatMap(host=>[
     'https://'+host+'/applicant/jobs/*/apply*','https://'+host+'/*/applicant/jobs/*/apply*'
-  ]),js:['content.js']}],
+  ]),'https://'+AMAZON_PORTAL_HOST+'/*/applicant/jobs/*','https://'+AMAZON_PORTAL_HOST+'/applicant/jobs/*'],js:['content.js']}],
   action:{default_title:'Open MeshJob',default_icon:{16:'icons/icon16.png',32:'icons/icon32.png'}},
   icons:{16:'icons/icon16.png',32:'icons/icon32.png',48:'icons/icon48.png',128:'icons/icon128.png'},
   background:{service_worker:'background.js'},side_panel:{default_path:'panel.html'},

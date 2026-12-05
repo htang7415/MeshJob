@@ -14,6 +14,7 @@ const examples = {
     ['SuccessFactors', 'Application receipt – Supply Chain Analyst', 'Thank you for your application. We will be in touch if there is a match.'],
     ['Eightfold', 'We have received your application', 'Your application is in our system and available to the recruiting team for review.'],
     ['Amazon', 'Your application has been received', 'Thank you for your interest. Your application for Operations Manager has been received.'],
+    ['Amazon', 'Thank you for Applying to Amazon!', "Thanks for applying to Amazon! We've received your application for the Software Development Engineer, Neuron Graph Compiler (ID: 90000140) position. What happens next? If we decide to move forward with your application, the Amazon recruiting team will reach out."],
     ['Google', 'Thanks for applying', 'We have received your application for Software Engineer, Core Infrastructure.'],
     ['Meta', 'We got your application', 'We’ve received your application for the Product Security Engineer position. A recruiter will review it.'],
     ['Apple', 'Your application for Machine Learning Engineer', 'Your application is now in our system. You can review the positions you applied for in your profile.'],

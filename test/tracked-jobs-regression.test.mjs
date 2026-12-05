@@ -10,6 +10,7 @@ import { JOBRIGHT_LIST, jobrightMatchKey, sameJobrightJob } from '../src/jobrigh
 import { preferenceDecision } from '../src/domain.js';
 import { detectSource } from '../src/sources.js';
 import { workdayCityPostings } from './fixtures/workday-source.mjs';
+import { addMail, relinkMail } from '../src/mail.js';
 
 const greenhouse = 'https://job-boards.greenhouse.io/alder/jobs/432155';
 const lever = 'https://jobs.lever.co/cedar/12345678-aaaa-4bbb-8ccc-111111111111';
@@ -372,4 +373,90 @@ test('Discover hides copies linked to a 1.5.8 Workday requisition key',()=>{
   assert.equal(tracked.get(copy.id),app);
   assert.equal(discoverVisibility(copy,{},{at,tracked,targeted:copy.id}),'hidden');
   assert.equal(discoverVisibility(other,{},{at,tracked,targeted:other.id}),'visible');
+});
+
+// Real-world bug (2026-12-05): an employer's own application system (amazon.jobs submits on account.amazon.jobs) sent a
+// receipt naming the job ID. A submitted application at the same employer made it look like a duplicate, so it was set
+// aside and the listed job stayed in Discover.
+const neuronUrl='https://www.amazon.jobs/en/jobs/90000140/software-development-engineer-neuron-graph-compiler';
+const neuronJob={id:'neuron-job',company:'Amazon',title:'Software Development Engineer, Neuron Graph Compiler',url:neuronUrl,
+  urls:[neuronUrl],keys:['amazon-jobs:90000140'],active:true,official:true,location:'USA, CA, Cupertino',firstSeenAt:'2026-12-04T10:00:00.000Z'};
+const amazonReceipt=`From: Amazon Jobs <no-reply@amazon.jobs>
+Date: Sat, 05 Dec 2026 22:20:28 +0000
+Subject: Thank you for Applying to Amazon!
+
+Hi Taylor,
+
+Thanks for applying to Amazon! We've received your application for the Software Development Engineer, Neuron Graph Compiler (ID: 90000140) position.
+What happens next?
+If we decide to move forward with your application, the Amazon recruiting team will reach out.`;
+async function amazonSetup() {
+  await db.open();
+  await Promise.all(db.tables.map(table=>table.clear()));
+  const otherUrl='https://amazon.jobs/en/jobs/90000141/software-dev-engineer';
+  await db.jobs.bulkAdd([neuronJob,{...neuronJob,id:'other-amazon-job',title:'Software Dev Engineer',url:otherUrl,urls:[otherUrl],
+    keys:['amazon-jobs:90000141']}]);
+  const {application}=await saveApplication(null,{jobId:'other-amazon-job',stage:'Applied'});
+  await db.applications.update(application.id,{createdAt:'2026-12-01T01:37:03.787Z',appliedAt:'2026-12-01T02:00:00.000Z'});
+  return application;
+}
+const appliedFor=async jobId=>db.applications.where('jobId').equals(jobId).first();
+
+test('Discover/Tracker | an employer receipt naming a listed job ID tracks it as applied beside a submitted application',async()=>{
+  await amazonSetup();
+  const {event,application}=await addMail(amazonReceipt);
+  assert.equal(application?.jobId,neuronJob.id);
+  assert.equal(event.applicationId,application.id);
+  const app=await appliedFor(neuronJob.id);
+  assert.deepEqual([app.status,app.submission,app.company,app.title],['Applied','confirmed','Amazon',neuronJob.title]);
+  assert.equal(trackedJobs(await db.jobs.toArray(),await db.applications.toArray()).get(neuronJob.id)?.id,app.id);
+});
+
+test('Discover/Tracker | a receipt set aside by an earlier release is checked once against listed jobs',async()=>{
+  await amazonSetup();
+  await db.jobs.delete(neuronJob.id);
+  const {event}=await addMail(amazonReceipt);
+  assert.equal(event.applicationId,undefined);
+  // Gmail mail beside a submitted application was stored settled: out of review, unlinked.
+  await db.events.update(event.id,{review:false,listedJobChecked:undefined});
+  await db.jobs.add(neuronJob);
+  assert.equal(await relinkMail(),1);
+  const app=await appliedFor(neuronJob.id);
+  assert.equal(app?.status,'Applied');
+  assert.equal((await db.events.get(event.id))?.applicationId,app.id);
+});
+
+test('Discover/Tracker | a receipt without an ID needs one listed job with its exact title and company',async()=>{
+  await amazonSetup();
+  const noId=amazonReceipt.replace(' (ID: 90000140)','');
+  const twin={...neuronJob,id:'neuron-twin',url:neuronUrl.replace('90000140','90000142'),urls:[],keys:['amazon-jobs:90000142'],location:'USA, WA, Seattle'};
+  await db.jobs.add(twin);
+  await addMail(noId);
+  assert.equal(await appliedFor(neuronJob.id),undefined);
+  assert.equal(await appliedFor(twin.id),undefined);
+  await db.jobs.delete(twin.id);
+  await addMail(noId.replace('Hi Taylor','Hello Taylor'));
+  assert.equal((await appliedFor(neuronJob.id))?.status,'Applied');
+});
+
+test('Discover/Tracker | a receipt for another employer or a different title tracks nothing',async()=>{
+  await amazonSetup();
+  await addMail(amazonReceipt.replaceAll('Amazon','Lumora').replace('amazon.jobs','lumora.example').replace(' (ID: 90000140)',''));
+  await addMail(amazonReceipt.replace('Software Development Engineer, Neuron Graph Compiler (ID: 90000140)','Data Engineer'));
+  assert.equal(await appliedFor(neuronJob.id),undefined);
+});
+
+test('Discover/Tracker | an Amazon start-of-application notice tracks a listed job as Needs check, not Applied',async()=>{
+  await amazonSetup();
+  const {application}=await addMail(`From: Amazon Recruiting Team <recruiting@amazon.jobs>
+Subject: Application confirmation for Software Development Engineer, Neuron Graph Compiler
+
+Thank you for your interest in Software Development Engineer, Neuron Graph Compiler (ID: 90000140).
+If you have completed the application:
+Great! You can now check the application status here.
+If you are still working on the application:
+You can complete it here when you're ready.`);
+  const app=await appliedFor(neuronJob.id);
+  assert.equal(application?.id,app?.id);
+  assert.deepEqual([app.status,app.submission,app.appliedAt??null],['Preparing','needs_check',null]);
 });

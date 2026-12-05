@@ -1,4 +1,4 @@
-import { amazonPosting, canonicalUrl, comeetPosting, companyFromLogo, companyFromPageTitle, countryName, distinctValues, httpUrl, JOB_DESCRIPTION_LIMIT, normalized, trim, workableApplication, workdayEmployer, workdayPageCompany, workdayTenant, pageChromeText, siteCompany } from './domain.js';
+import { amazonPosting, amazonSubmitted, canonicalUrl, comeetPosting, companyFromLogo, companyFromPageTitle, countryName, distinctValues, httpUrl, JOB_DESCRIPTION_LIMIT, normalized, trim, workableApplication, workdayEmployer, workdayPageCompany, workdayTenant, pageChromeText, siteCompany } from './domain.js';
 import { ANSWER_QUESTION_LIMIT, agreeOption, applicationAttestation, cleanLabel, consentField, privacyAgreement, criticalField, degreeChoice, degreeSearch, educationField, experienceDateKey, fieldKey, fieldQuestion, embeddedApplication, learnable, notificationPreference, oracleEvaluationConsent, pickAttestationOption, pickBinaryOption, pickDegree, pickLocationOption, pickMessagingOption, pickOption, pickOracleCounty, pickOraclePostal, pickPhoneCountry, pickRaceOption, pickRegionOption, pickSourceOption, pickStartDate, pickVeteranOption, pickWorkdayDegree, pickWorkdaySchool, pickWorkdaySkill, pickWorkdaySourceFallback, pickWorkdayStudy, radioOptionLabel, receiptSignature, RECEIPT_SELECTORS, registrationEmailField, requiredLabel, sameWorkdaySkill, screeningQuestion, todayValue, workdayConsent, workdayDegreeField, workdayLinkKey, workdayPhoneParts, workdaySchoolField, workdaySchoolQueries, workdaySkillQueries, workdayStudyField } from './form-rules.js';
 import { selectWorkdaySource } from './workday-source.js';
 import { fillOwnership, refreshOwnedFill } from './fill-ownership.js';
@@ -2823,6 +2823,11 @@ import { attachmentResult } from './attachment-result.js';
   }
   function inspectReceipt() {
     const page=expectedUrl(), proof=receipt();
+    // Amazon's portal names the submitted job on its own success page, with or without a tracked submit click.
+    if (amazonSubmitted(page) && lastReceipt!==page && /\bthank you for your application\b/i.test(doc.title+' '+(doc.body?.innerText??'').slice(0,4000))) {
+      lastReceipt=page;
+      void send({type:'page:amazon-submitted'},page);
+    }
     if (proof && lastReceipt!==page+' '+proof.signature) {
       lastReceipt=page+' '+proof.signature;
       void Promise.resolve(pendingIntent).then(()=>send({type:'page:receipt',proof},page));
