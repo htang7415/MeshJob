@@ -3,6 +3,13 @@
 ## Unreleased
 
 - Score jobs confirmed only by their own posting page (Google and Amazon career indexes, Microsoft, Netflix and other list or search leads). They used to stay on "Scoring…" because the score queue looked for a job board they do not have; now their stored description is scored within about 10 minutes.
+- Fill and save missing experience and education entries on Workable applications, including masked dates and current roles, without duplicating saved entries. Name the field when Workable fails to keep a value. Attach the selected resume and fill the optional summary from the profile.
+- Fill profile links with parenthetical URL hints and use the combined U.S. sponsorship answer when Workable asks whether a candidate needs work authorization.
+- Update saved Workday relatives and relationship answers when the prompt uses a variant of the hiring employer’s name.
+- Recognize Workday's conflict-of-interest prompt about relatives or significant relationships. Match saved former-employee and relatives answers to the employer named in the question.
+- Restore autofill for combined age-18 and US work authorization questions and screening questions that request details only after a Yes.
+- Match saved race subgroups to broader ATS choices, recognize more screening paraphrases, and clear duplicate answers when a user saves or confirms sponsorship.
+- Reuse verified answers for common screening questions, update existing answers when saving equivalent wording in the same scope, and add an offline Answers audit.
 - Autofill common U.S. work authorization and sponsorship questions, including SmartRecruiters prompts with an extra question mark after a visa example.
 - Fill and save missing experience and education entries on SmartRecruiters oneclick applications, including dates and current status. Commit City, Office location, and exact or custom history suggestions, and replace semicolons with commas in experience descriptions. Fill phone country code and email confirmation, and attach the selected PDF in the required Resume section while leaving the resume parser untouched. Read the full labels on Preliminary questions and use saved answers to select screening, gender, and race or ethnicity options.
 - MeshJob is distributed on GitHub only: remove the Chrome Web Store install and migration steps, the store build (`npm run build:store`), its permission notes and the store-only About text.

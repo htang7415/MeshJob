@@ -1,9 +1,9 @@
 import { db, settings } from './db.js';
 import { COUNTRY_OPTIONS, localSlot, searchTimes, structuredValue } from './domain.js';
-import { ANSWER_PRESETS, ANSWER_QUESTION_LIMIT, applicationOnlyAnswer, calendarDate, citizenshipCountries, CITIZENSHIPS, fieldKey, fieldQuestion, legacyCitizenshipCountry, PROFILE_KEYS, retiredWorkAnswer, sponsorshipQuestion, sponsorshipStatus, startDateQuestion } from './form-rules.js';
+import { ANSWER_PRESETS, ANSWER_QUESTION_LIMIT, applicationOnlyAnswer, calendarDate, canonicalAnswerKey, citizenshipCountries, CITIZENSHIPS, fieldKey, fieldQuestion, legacyCitizenshipCountry, PROFILE_KEYS, retiredWorkAnswer, sponsorshipQuestion, sponsorshipStatus, startDateQuestion } from './form-rules.js';
 import { PRICES, PRICE_VERSION } from './intelligence.js';
 import { MAIL_CHECK_MINUTES, MAIL_PROVIDERS } from './mail.js';
-import { removeMaterial, saveAnswer, storeMaterial, versionLabel } from './materials.js';
+import { removeMaterial, saveAnswer, saveSponsorshipAnswers, storeMaterial, versionLabel } from './materials.js';
 import { previewBackup, restoreBackup } from './portability.js';
 import { badge,button,check,dataTable,dateLabel,el,elements,field,formDialog,input,link,money,paragraph,permit,readTokens,rpc,select,task,textarea,toast,tokenField } from './ui.js';
 import { compareReleaseVersion } from './version.js';
@@ -184,8 +184,8 @@ function answerDialog(answer,preset,duplicates=[],otherClearRows=[]) {
 const answerValue=value=>el('span',{class:'answer-value',title:value||null},value?badge(value):el('span',{class:'meta'},'Not set'));
 function sponsorshipRow(country,answers,displayed) {
   const questions=['now','future',undefined].map(timing=>sponsorshipQuestion(country,timing));
-  const keys=questions.map(fieldQuestion);
-  const rows=answers.filter(answer=>answer.verified&&answer.scope==='global'&&keys.includes(fieldQuestion(answer.questionKey)));
+  const keys=questions.map(question=>canonicalAnswerKey(question));
+  const rows=answers.filter(answer=>answer.verified&&answer.scope==='global'&&keys.includes(canonicalAnswerKey(answer.question,answer.questionKey)));
   rows.forEach(answer=>displayed.add(answer.id));
   const status=sponsorshipStatus(country,rows), title='Employer sponsorship · '+country;
   const summary=status.conflict?'Confirm saved answers':status.now||status.future?
@@ -196,17 +196,7 @@ function sponsorshipRow(country,answers,displayed) {
     field('Required in the future',select('future',[['','Not set'],'Yes','No'],status.future??'')),
     status.combined==='Yes'&&status.now!=='Yes'&&status.future!=='Yes'&&check('legacy','Keep Yes for combined questions when timing is unknown',true)
   ],async values=>{
-    const combined=values.legacy&&values.now!=='Yes'&&values.future!=='Yes'&&!(values.now==='No'&&values.future==='No')?'Yes':'';
-    await db.transaction('rw',db.answers,async()=>{
-      const current=await db.answers.filter(answer=>answer.verified&&answer.scope==='global'&&keys.includes(fieldQuestion(answer.questionKey))).toArray();
-      for(const [index,value] of [values.now,values.future,combined].entries()) {
-        const matching=current.filter(answer=>fieldQuestion(answer.questionKey)===keys[index]);
-        if(value) {
-          const saved=await saveAnswer({id:matching[0]?.id,question:questions[index],value,scope:'global'});
-          await db.answers.bulkDelete(matching.filter(answer=>answer.id!==saved.id).map(answer=>answer.id));
-        } else await db.answers.bulkDelete(matching.map(answer=>answer.id));
-      }
-    });
+    await saveSponsorshipAnswers(country,values);
     toast('Sponsorship saved.');
   });
   return el('li',{class:'answer-row'},el('span',{class:'answer-label'},title),answerValue(summary),
@@ -218,7 +208,8 @@ function answersView(answers,profile) {
   const work=ANSWER_PRESETS.slice(0,split);
   const answerRow=preset=>{
     if(preset.sponsorship) return sponsorshipRow(preset.sponsorship,answers,displayed);
-    const matches=answers.filter(row=>row.verified&&row.scope==='global'&&fieldQuestion(row.questionKey)===fieldQuestion(preset.question));
+    const key=canonicalAnswerKey(preset.question);
+    const matches=answers.filter(row=>row.verified&&row.scope==='global'&&canonicalAnswerKey(row.question,row.questionKey)===key);
     const [answer]=matches;
     matches.forEach(match=>displayed.add(match.id));
     const conflict=new Set(matches.map(row=>row.value)).size>1;
@@ -245,7 +236,7 @@ function answersView(answers,profile) {
     if(displayed.has(answer.id)||answer.scope!=='global'||applicationOnlyAnswer(answer.question)||retiredWorkAnswer(answer.question)) return false;
     const key=fieldKey({label:answer.question,type:answer.type});
     return !(key==='fullName'?profile.fullName||profile.givenName&&profile.familyName:profile[key]);
-  }),answer=>JSON.stringify([fieldQuestion(answer.questionKey),answer.type]));
+  }),answer=>canonicalAnswerKey(answer.question,answer.questionKey));
   const attestations=input('autoConfirmAttestations','1',{type:'checkbox',checked:profile.autoConfirmAttestations===true,
     'aria-label':'Auto-confirm standard application attestations'});
   attestations.addEventListener('change',task(()=>rpc('settings:update',{

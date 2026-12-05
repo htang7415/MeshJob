@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createFillPlan, pickBinaryOption, screeningQuestion, workQuestion } from '../src/form-rules.js';
+import { createFillPlan, pickBinaryOption, screeningQuestion, sponsorshipQuestion, workQuestion } from '../src/form-rules.js';
 import { atsFixture, greenhouseQuestions, smartRecruitersScreeningLabels, workableAuthorizationField } from './fixtures/ats-autofill.mjs';
 import { employerSupportField, questionnaires } from './fixtures/workday-application-questions.mjs';
 
@@ -114,6 +114,49 @@ test('work question details preserve timing and the separate right to work witho
   for(const [label,expected] of timing) assert.equal(workQuestion(label,job)?.timing,expected,label);
   const field={id:'work',label:'Are you authorized to work in the US without sponsorship? (e.g. an employer petition)?',type:'radio',options:yesNo};
   assert.deepEqual(createFillPlan([field],{job,answers}),[{id:'work',value:'No',authority:'verified'}]);
+});
+
+test('requiring work authorization uses the combined US sponsorship answer',()=>{
+  const posting={...job,provider:'workable'};
+  const country='United States';
+  const authorizationOnly=answers.filter(row=>row.questionKey.startsWith('Are you'));
+  const noSponsorship=answers.slice(0,2).map(row=>({...row,value:'No'}));
+  const labels=[
+    'Will you require work authorization of any kind?',
+    'Do you require work authorization of any kind?',
+    'Will you require any kind of work authorization?',
+    'Will you need work authorization?',
+    'Will you need work authorization to work in the United States?'
+  ];
+  for(const label of labels) {
+    assert.deepEqual(workQuestion(label,posting),{
+      intent:'sponsorship',country,question:sponsorshipQuestion(country),timing:undefined
+    },label);
+    for(const type of types) {
+      const options=type==='radio'?['YES','NO']:yesNo;
+      const field={id:'work',label,type,options,required:true};
+      const plan=rows=>createFillPlan([field],{job:posting,answers:rows});
+      for(const [rows,value] of [[answers,'Yes'],[[...noSponsorship,...authorizationOnly],'No']]) {
+        const [entry]=plan(rows);
+        assert.deepEqual(entry,{id:'work',value,authority:'verified',binary:true},label);
+        assert.equal(options[pickBinaryOption(options,entry.value)].toLowerCase(),value.toLowerCase(),type);
+      }
+      assert.deepEqual(plan(authorizationOnly),[],label);
+      assert.deepEqual(plan([noSponsorship[0],...authorizationOnly]),[],label);
+    }
+  }
+  const authorization='Are you authorized to work in the United States?';
+  assert.equal(workQuestion(authorization,posting)?.intent,'authorization');
+  assert.deepEqual(createFillPlan([{id:'work',label:authorization,type:'radio',options:yesNo}],
+    {job:posting,answers:noSponsorship}),[]);
+  for(const label of [
+    'Will you need work authorization to work in Canada?',
+    'Do you require any kind of work authorization in the United Kingdom?',
+    'Will you require work authorization of any kind (Canada)?'
+  ]) {
+    assert.equal(workQuestion(label,posting),null,label);
+    assert.deepEqual(createFillPlan([{id:'work',label,type:'radio',options:yesNo}],{job:posting,answers}),[],label);
+  }
 });
 
 test('screening tolerates marked examples and abstains on a second question',()=>{

@@ -4,17 +4,152 @@ import { beforeEach, test } from 'node:test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { db } from '../src/db.js';
 import { DEFAULTS, hash } from '../src/domain.js';
-import { ANSWER_QUESTION_LIMIT } from '../src/form-rules.js';
-import { materialFor, saveAnswer, versionLabel } from '../src/materials.js';
+import { ANSWER_QUESTION_LIMIT, createFillPlan, fieldQuestion, learnedAnswerTarget, screeningPreset, screeningQuestion, sponsorshipStatus } from '../src/form-rules.js';
+import { materialFor, saveAnswer, saveSponsorshipAnswers, versionLabel } from '../src/materials.js';
 import { applicationCSV, csvPreview, importApplicationCSV, makeBackup, previewBackup, restoreBackup } from '../src/portability.js';
 import { saveApplication, setTailoredResume } from '../src/tracker.js';
 import { detectSource } from '../src/sources.js';
+import { screeningEmployer, screeningLabels, verifiedScreeningLabels } from './fixtures/workday-screening.mjs';
 
 const at='2026-11-26T12:00:00.000Z', earlier='2026-11-25T12:00:00.000Z';
 const url='https://boards.greenhouse.io/example/jobs/123';
 const extra={future:{enabled:true,detail:[false,null,{flag:undefined},undefined]}};
 const clear=()=>db.transaction('rw',db.tables,()=>Promise.all(db.tables.map(table=>table.clear())));
 beforeEach(clear);
+
+test('saving equivalent answers updates the existing row and removes same-scope duplicates',async()=>{
+  const canonical='Are you legally authorized to work in the United States?';
+  const alias='Are you currently authorized to work in the U.S.?';
+  const legacy={id:'legacy-auth',question:canonical,questionKey:'are you legally authorized to work in the united states',
+    value:'No',scope:'global',context:'',type:'radio',verified:true,revision:3,...extra};
+  await db.answers.bulkPut([legacy,{...legacy,id:'legacy-alias',question:alias,questionKey:'are you currently authorized to work in the u s',type:'combobox'},
+    {...legacy,id:'other-role',scope:'role',context:'role-A'}]);
+  const saved=await saveAnswer({question:alias,value:'Yes',scope:'global'});
+  assert.equal(saved.id,legacy.id);
+  assert.equal(saved.revision,4);
+  assert.equal(saved.type,'radio');
+  assert.deepEqual(saved.future,extra.future);
+  assert.equal(await db.answers.get('legacy-alias'),undefined);
+  assert.equal((await db.answers.get('other-role')).value,'No');
+  const other=await saveAnswer({question:alias,value:'Yes',scope:'role',context:'role-a'});
+  assert.notEqual(other.id,'other-role');
+  await assert.rejects(saveAnswer({id:'other-role',question:alias,value:'Yes',scope:'global'}),/already exists/);
+
+  const restriction=await saveAnswer({question:'Are you bound by a non-compete agreement?',value:'No',scope:'company',context:'Example Systems'});
+  const edited=await saveAnswer({question:'Are you currently bound by a non-competition agreement?',value:'Yes',scope:'company',context:'example systems'});
+  assert.equal(edited.id,restriction.id);
+  assert.equal(edited.revision,2);
+  const broad=await saveAnswer({question:'Do you have any non-compete, non-solicitation or other obligations that would limit your ability to perform this role?',
+    value:'No',scope:'company',context:'Example Systems'});
+  assert.notEqual(broad.id,restriction.id);
+  const custom=await saveAnswer({question:'Preferred shift?',value:'Day'});
+  assert.equal((await saveAnswer({question:'Preferred shift (optional)',value:'Evening'})).id,custom.id);
+  const timing=await saveAnswer({question:'Do you currently require visa sponsorship?',value:'No'});
+  assert.equal((await saveAnswer({question:'Do you currently require employer sponsorship in the United States?',value:'Yes'})).id,timing.id);
+  assert.notEqual((await saveAnswer({question:'Will you require sponsorship in the future?',value:'Yes'})).id,timing.id);
+});
+
+test('saving employer answers preserves third-party questions with old generic keys',async()=>{
+  const context='Intel';
+  for(const [generic,hiring,thirdParty] of [
+    ['Have you previously worked for this employer?','Are you a former employee of Intel, Inc.?',
+      'Are you a current or former employee of Ernst & Young?'],
+    ['Do you have relatives working at this company?','Are you related to a current Intel employee?',
+      'Are you related to a current Workday employee?']
+  ]) {
+    const original=await saveAnswer({question:generic,value:'Yes',scope:'company',context});
+    const legacy={...original,id:original.id+'-third-party',question:thirdParty,value:'No'};
+    await db.answers.put(legacy);
+    const updated=await saveAnswer({question:hiring,value:'No',scope:'company',context});
+    assert.equal(updated.id,original.id);
+    assert.deepEqual(await db.answers.get(legacy.id),legacy);
+    const thirdPartyAnswer=await saveAnswer({question:thirdParty,value:'Yes',scope:'company',context});
+    assert.equal(thirdPartyAnswer.id,legacy.id);
+    assert.equal((await db.answers.get(original.id)).value,'No');
+  }
+});
+
+test('learning a Workday relatives answer updates the company screening answer for the next application',async()=>{
+  const url='https://meshjob-fixture.wd5.myworkdayjobs.com/Careers/job/Remote/Program_Coordinator_R655/apply';
+  const {application:app}=await saveApplication({url,company:screeningEmployer,title:'Program Coordinator'});
+  const field={id:'relatives',label:screeningLabels.relatives,type:'combobox',workday:true,options:['Yes','No']};
+  const preset=screeningPreset(field,app,[]);
+  const original=await saveAnswer({question:screeningQuestion(field.label).question,scope:preset.scope,context:app.company,value:'No'},app);
+  assert.equal(createFillPlan([field],{job:app,answers:[original]})[0]?.value,'No');
+  const row={question:screeningLabels.relatives,value:'Yes',scope:'company'};
+  const target=learnedAnswerTarget(row,app,[original]);
+  const updated=await saveAnswer({...target,value:row.value},app);
+  assert.equal(updated.id,original.id);
+  assert.equal(updated.revision,2);
+  assert.deepEqual(await db.answers.toArray(),[updated]);
+  assert.equal(preset.question,original.question);
+  const {application:next}=await saveApplication({url:url.replace('_R655','_R656'),company:screeningEmployer,title:'Program Coordinator'});
+  assert.notEqual(next.id,app.id);
+  assert.equal(createFillPlan([field],{job:next,answers:[updated]})[0]?.value,'Yes');
+  const shortened={...field,label:field.label.replace(' of Massachusetts','')};
+  assert.equal(createFillPlan([shortened],{job:next,answers:[updated]})[0]?.value,'Yes');
+  const otherState={...field,label:field.label.replace('Massachusetts','California')};
+  assert.deepEqual(createFillPlan([otherState],{job:next,answers:[updated]}),[]);
+});
+
+test('Workday relationship answers recognize employer aliases and keep named third parties separate',async()=>{
+  const app={company:'Intel US',url:'https://intel.wd1.myworkdayjobs.com/Careers/job/Engineer_R1/apply'};
+  const field=company=>({id:'relationships',label:verifiedScreeningLabels(company).relationships,type:'combobox',options:['Yes','No']});
+  const plan=async company=>createFillPlan([field(company)],{job:app,answers:await db.answers.toArray()})[0]?.value;
+  const hiring=field('Intel LLC or any of its affiliates'), thirdParty=field('Ernst & Young');
+  const companyScope={scope:'company',context:app.company};
+  const original=await saveAnswer({question:screeningPreset(hiring,app,[]).question,...companyScope,value:'No'},app);
+  const revised=await saveAnswer({question:hiring.label,...companyScope,value:'Yes'},app);
+  assert.equal(revised.id,original.id);
+  assert.equal(await plan('Intel, Inc.'),'Yes');
+  assert.equal(await plan('Ernst & Young'),undefined);
+  const target=learnedAnswerTarget({question:thirdParty.label},app,[revised]);
+  assert.equal(target.question,thirdParty.label);
+  const saved=await saveAnswer({...target,value:'No'},app);
+  assert.notEqual(saved.id,revised.id);
+  assert.equal(await plan('Ernst & Young'),'No');
+  assert.equal(await plan('Intel, Inc.'),'Yes');
+});
+
+test('save removes duplicate stored field keys without merging unrelated custom keys',async()=>{
+  const custom={question:'Preferred shift?',value:'Day',scope:'global',type:'any',verified:true};
+  await db.answers.bulkPut([
+    {...custom,id:'original',questionKey:'preferred shift'},
+    {...custom,id:'duplicate',questionKey:'Preferred shift (optional)'},
+    {...custom,id:'different-key',questionKey:'preferred weekday shift'}
+  ]);
+  const saved=await saveAnswer({id:'original',question:custom.question,value:'Evening'});
+  assert.equal(saved.value,'Evening');
+  assert.deepEqual(await db.answers.toCollection().primaryKeys(),['different-key','original']);
+});
+
+test('confirming sponsorship removes conflicting rows for the same timing',async()=>{
+  const country='United States';
+  const rows=[
+    ['now','Do you currently require employer sponsorship in the United States?','No'],
+    ['now-alias','Do you currently need visa sponsorship?','Yes'],
+    ['future','Will you require employer sponsorship in the United States in the future?','No'],
+    ['combined','Will you now or in the future require employer sponsorship in the United States?','No']
+  ].map(([id,question,value])=>({id,question,questionKey:fieldQuestion(question),value,scope:'global',type:'any',verified:true}));
+  const company={...rows[1],id:'company',scope:'company',context:'Example Systems'};
+  await db.answers.bulkPut([...rows,company]);
+  assert.deepEqual(sponsorshipStatus(country,rows),{conflict:true});
+  await saveSponsorshipAnswers(country,{now:'Yes',future:''});
+  const saved=await db.answers.toArray();
+  assert.deepEqual(saved.map(row=>row.id),['company','now']);
+  assert.deepEqual(sponsorshipStatus(country,saved),{now:'Yes',future:'',combined:'Yes'});
+});
+
+test('saving a negated sponsorship question updates the same timing with reversed polarity',async()=>{
+  const question='Will you require sponsorship in the future?';
+  const original=await saveAnswer({question,value:'Yes'});
+  const revised=await saveAnswer({question:'Will you NOT need visa sponsorship in the future?',value:'Yes'});
+  assert.equal(revised.id,original.id);
+  assert.equal(revised.question,question);
+  assert.equal(revised.value,'No');
+  assert.equal((await db.answers.count()),1);
+  assert.deepEqual(sponsorshipStatus('United States',[revised]),{now:'',future:'No',combined:''});
+});
 
 async function contents() {
   const data=Object.fromEntries(await Promise.all(db.tables.map(async table=>[table.name,await table.toArray()])));

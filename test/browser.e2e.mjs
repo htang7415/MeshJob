@@ -8,7 +8,7 @@ import { percentile } from '../src/stats.js';
 import { usStatus } from '../src/domain.js';
 import { CATALOG } from '../src/catalog.js';
 import { fakeProfile,fakeResume,fixtureUrls,groupedWorkdaySources,smartRecruitersHistoryHtml,smartRecruitersOneClickHtml,
-  smartRecruitersScreeningHtml,smartRecruitersScreeningLabels } from './fixtures/ats-autofill.mjs';
+  smartRecruitersScreeningHtml,smartRecruitersScreeningLabels,workableHistoryHtml } from './fixtures/ats-autofill.mjs';
 import { workdayFromMonthYear, workdayValidationForm } from './fixtures/workday-experience.mjs';
 import { mountWorkdaySourcePrompt,workdaySourcePrompts } from './fixtures/workday-source.mjs';
 import { nationwideRoles, nationwideScreening, nationwideSms, screeningEmployer, screeningLabels, verifiedScreeningLabels, veteranLabel, veteranOptions } from './fixtures/workday-screening.mjs';
@@ -645,6 +645,113 @@ test('SmartRecruiters saved application forms fill and save every missing histor
   } finally {await close();}
 });
 
+for(const layout of ['menu','icons']) test('Workable saves missing history entries without duplicating cards or submitting ('+layout+' cards)',async()=>{
+  const {context,dashboard,id,close}=await contextFor(baseDist,'workable-history-'+layout);
+  try {
+    const profile={...fakeProfile,
+      experience:[...fakeProfile.experience,{title:'Test Engineer',employer:'Imported Studio'}],
+      education:[{school:'Fixture University',degree:'Certificate'},
+        {school:'Fixture University',degree:'Bachelor of Science',field:'Computer Science',start:'2014-09-01',end:'2018-05'},
+        {school:'Sample Institute',degree:'Master of Science',field:'Statistics',start:'2024-08',current:true}]};
+    await rpc(dashboard,'settings:update',{config:{...defaultConfig,profile}});
+    await dashboard.evaluate(({name,data,mime})=>new Promise((resolve,reject)=>{
+      const request=indexedDB.open('meshjob');
+      request.onerror=()=>reject(request.error);
+      request.onsuccess=()=>{
+        const db=request.result,tx=db.transaction('materials','readwrite');
+        const bytes=Uint8Array.from(atob(data),character=>character.charCodeAt(0));
+        tx.objectStore('materials').put({id:'fixture-resume',type:'resume',name,revision:1,blob:new Blob([bytes],{type:mime})});
+        tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>reject(tx.error);
+      };
+    }),fakeResume);
+    const panel=await context.newPage();
+    await panel.goto('chrome-extension://'+id+'/panel.html');
+    const page=await context.newPage(), address=fixtureUrls.workable;
+    await page.route(address,route=>route.fulfill({contentType:'text/html',body:workableHistoryHtml}));
+    await page.goto(address+(layout==='icons'?'#icons':''));
+    await page.bringToFront();
+    const targetId=await tabId(dashboard,address+(layout==='icons'?'#icons':''));
+    const inspect=()=>rpc(dashboard,'form:inspect',{tabId:targetId});
+    const describeFields=({fields})=>fields.map(({domId,label,type,required,filled})=>({domId,label,type,required,filled}));
+    const expectedFields=[
+      {domId:'summary',label:'Summary',type:'textarea',required:false,filled:false},
+      {domId:'resume',label:'Resume Choose file',type:'file',required:true,filled:false},
+      {domId:'cover_letter',label:'Cover letter',type:'textarea',required:false,filled:false}
+    ];
+    const initial=await inspect();
+    assert.equal(initial.inlineHistory,true);
+    assert.deepEqual(describeFields(initial),expectedFields);
+    const autofill=panel.getByRole('button',{name:'Autofill',exact:true});
+    const state=()=>page.evaluate(()=>window.workableHistoryFixture);
+    const selectedFiles=ui=>page.locator('input[type="file"][data-ui="'+ui+'"]').evaluate(node=>[...node.files].map(file=>file.name));
+    const summary=profile.summary??'';
+    await autofill.click();
+    await panel.getByText(`${summary?6:5} fields filled.`,{exact:true}).waitFor();
+    const filled=await state();
+    assert.deepEqual(filled,{
+      saved:{
+        experience:[{title:'Test Engineer',company:'Imported Studio'},
+          {title:'Test Engineer',company:'Fixture Engineering',industry:'',summary:'Testing example systems.',
+            start_date:'03/2020',end_date:'',current:true},
+          {title:'Test Technician',company:'Sample Lab',industry:'',summary:'Reviewed sample data.',
+            start_date:'06/2018',end_date:'02/2020',current:false}],
+        education:[{school:'Fixture University',degree:'Certificate'},
+          {school:'Fixture University',degree:'Bachelor of Science',field_of_study:'Computer Science',start_date:'09/2014',end_date:'05/2018'},
+          {school:'Sample Institute',degree:'Master of Science',field_of_study:'Statistics',start_date:'08/2024',end_date:''}]
+      },
+      added:{experience:2,education:2},cancelled:0,submissions:0,cookieClicks:0,fileChanges:1
+    });
+    assert.equal(await page.locator('[data-ui="summary"]').inputValue(),summary);
+    assert.equal(await page.locator('[data-ui="cover_letter"]').inputValue(),'');
+    assert.deepEqual(await selectedFiles('resume'),[fakeResume.name]);
+    assert.deepEqual(await selectedFiles('avatar'),[]);
+    await panel.getByText('3 fields · 0 required to fill',{exact:true}).waitFor();
+    assert.equal(await page.locator('[data-ui="editor"]').count(),0);
+    await autofill.click();
+    await panel.getByText('Nothing new to fill.',{exact:true}).waitFor();
+    assert.deepEqual(await state(),filled);
+    assert.deepEqual(await selectedFiles('resume'),[fakeResume.name]);
+    assert.deepEqual(await selectedFiles('avatar'),[]);
+    for(const kind of ['education','experience']) {
+      assert.equal(await page.locator('[data-ui="'+kind+'"] [data-ui="group"]').count(),3);
+    }
+
+    const education=page.getByRole('button',{name:'Add Education'});
+    await education.evaluate(node=>node.click());
+    assert.equal(await page.getByRole('button',{name:'Add Experience'}).isDisabled(),true);
+    assert.deepEqual(describeFields(await inspect()),expectedFields.map(field=>({
+      ...field,filled:field.domId==='resume'||field.domId==='summary'&&!!summary
+    })));
+    await page.getByRole('button',{name:'Update',exact:true}).evaluate(node=>node.click());
+    assert.equal(await page.getByRole('alert').textContent(),'school is required.');
+    await page.getByRole('button',{name:'Cancel',exact:true}).evaluate(node=>node.click());
+
+    const ref=await inspect();
+    const {application}=await rpc(dashboard,'form:prepare',{tabId:targetId,inspection:ref,job:ref.job});
+    await page.evaluate(()=>document.querySelector('form').addEventListener('focusout',event=>{
+      const editor=event.target.closest('[data-ui="editor"]');
+      if(event.target.id==='company'&&editor?.querySelector('#title').value==='Rejected Company Role') event.target.value='';
+    }));
+    await rpc(dashboard,'settings:update',{config:{profile:{
+      experience:[{title:'Rejected Company Role',employer:'Sample Lab'}],
+      education:[{school:'Invalid Dates College',start:'2022-01',end:'2021-01'},
+        {school:'Next College',start:'2022-01',end:'2023-01'}]
+    }}});
+    const result=await rpc(dashboard,'form:fill',{tabId:targetId,page:ref.page,revision:ref.revision,
+      applicationId:application.id,plan:[],inlineHistory:true});
+    assert.deepEqual(result.historyIssues,[
+      {label:'Experience · Rejected Company Role',error:'Workable did not keep the company.'},
+      {label:'Education · Invalid Dates College',error:'End date must be after start date.'}
+    ]);
+    assert.deepEqual(result.results.map(({label,state})=>({label,state})),[{label:'Next College',state:'filled'}]);
+    assert.equal(await page.locator('[data-ui="editor"]').count(),0);
+    const final=await state();
+    assert.equal(final.cancelled,3);
+    assert.equal(final.submissions,0);
+    assert.equal(final.cookieClicks,0);
+  } finally {await close();}
+});
+
 test('SmartRecruiters saved application forms fill Preliminary questions without submitting',async()=>{
   const {context,dashboard,id,close}=await contextFor(baseDist,'smartrecruiters-screening');
   try {
@@ -657,7 +764,7 @@ test('SmartRecruiters saved application forms fill Preliminary questions without
       ['Are you a veteran?','Prefer not to answer'],
       ['Do you have a disability?','No'],
       ['What is your gender?','Male'],
-      ['How would you identify your race?','African American']
+      ['How would you identify your race?','East Asian']
     ];
     assert.equal(await rpc(dashboard,'answers:save',{answers:answers.map(([question,value])=>({question,value}))}),answers.length);
     const panel=await context.newPage();
@@ -687,7 +794,7 @@ test('SmartRecruiters saved application forms fill Preliminary questions without
     });
     assert.deepEqual(await page.locator('spl-autocomplete').evaluateAll(hosts=>hosts.map(host=>[
       host.getAttribute('value'),host.shadowRoot.querySelector('spl-input').shadowRoot.querySelector('input').value
-    ])),[['0','Male'],['0','Black or African American']]);
+    ])),[['0','Male'],['2','Asian']]);
     assert.equal(await page.locator('[data-test="consent-box"] input').isChecked(),true);
     const referralInput=page.locator('spl-input#question_referral input');
     assert.equal(await referralInput.inputValue(),'');
