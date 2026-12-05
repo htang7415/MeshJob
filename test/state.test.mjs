@@ -915,6 +915,17 @@ test('board-name repair uses only exact URL tokens and the linked employer',asyn
   const apps=await db.applications.bulkGet([linked.id,unlinked.id,alone.id,embed.id,typed.id,stripe.id]);
   assert.deepEqual(apps.map(app=>app.company),['Fantom Corporation','fantom-corporation','raydar','Example','My Glean','Stripe']);
 });
+test('board-name repair reruns once for profiles that ran the 1.5.8 repair',async()=>{
+  await db.settings.put({id:'repair:board-slug-company'});
+  const {application:slug}=await saveApplication({company:'affirm',title:'Software Engineer I',url:'https://job-boards.greenhouse.io/affirm/jobs/7012345'});
+  await db.jobs.update(slug.jobId,{company:'Affirm'});
+  const {application:typed}=await saveApplication({company:'Stripe',title:'Engineer',url:'https://job-boards.greenhouse.io/stripe/jobs/124'});
+  await db.jobs.update(typed.jobId,{company:'Stripe Payments Canada'});
+  assert.equal(await repairBoardSlugCompanies(),1);
+  assert.deepEqual((await db.applications.bulkGet([slug.id,typed.id])).map(app=>app.company),['Affirm','Stripe']);
+  await db.applications.update(slug.id,{company:'affirm'});
+  assert.equal(await repairBoardSlugCompanies(),0);
+});
 test('the company diff console lists only mismatched linked applications without edits',async()=>{
   const {application:mismatch}=await saveApplication({company:'Example',title:'Engineer'});
   const {application:match}=await saveApplication({company:'Example',title:'Data Engineer'});

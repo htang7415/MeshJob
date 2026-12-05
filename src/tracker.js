@@ -81,7 +81,8 @@ function boardSlug(url) {
   return source&&['greenhouse','lever','ashby','workable'].includes(source.provider)&&parts.includes(source.tenant)?source.tenant:'';
 }
 export async function repairBoardSlugCompanies() {
-  const repair='repair:board-slug-company';
+  // v2: 1.5.8 profiles already set the first key under older rules; rerun once with the conservative rule.
+  const repair='repair:board-slug-company-v2';
   if(await db.settings.get(repair)) return 0;
   return guarded(null,[db.applications,db.jobs],async()=>{
     if(await db.settings.get(repair)) return 0;
