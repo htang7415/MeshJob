@@ -323,6 +323,9 @@ export const smartRecruitersScreeningLabels={
   referral:'If you were referred, who referred you?',
   consent:'You declare that you have read and understand the privacy notice of Fixture Engineering.'
 };
+// SmartRecruiters Wabtec page 2 race menu.
+export const smartRecruitersRaceEntries=[[1,'American Indian or Alaska Native'],[2,'Asian'],[0,'Black or African American'],
+  [3,'Hispanic or Latino'],[7,'Native Hawaiian or Other Pacific Islander'],[5,'Two or More Races'],[6,'Prefer not to answer']];
 export const smartRecruitersScreeningHtml=`<!doctype html><h1>Engineer</h1>
   <style>spl-radio-group,spl-radio,spl-input,spl-checkbox,spl-autocomplete,spl-select-option{display:block}</style>
   <oc-screening-questions><h2>Preliminary questions</h2><oc-screening-questions-form><spl-form id="question-form-1">
@@ -370,8 +373,7 @@ export const smartRecruitersScreeningHtml=`<!doctype html><h1>Engineer</h1>
     }
     for(const host of document.querySelectorAll('spl-autocomplete')) {
       const race=host.dataset.test.includes('ethnicity');
-      const entries=race?[[1,'American Indian or Alaska Native'],[2,'Asian'],[0,'Black or African American'],
-        [3,'Hispanic or Latino'],[7,'Native Hawaiian or Other Pacific Islander'],[5,'Two or More Races'],[6,'Prefer not to answer']]:
+      const entries=race?${JSON.stringify(smartRecruitersRaceEntries)}:
         [[0,'Male'],[1,'Female'],[2,'Prefer not to answer']];
       const root=mount(host,'<spl-input></spl-input><div slot="menu" id="suggestions" role="listbox" hidden></div>');
       const input=mount(root.firstElementChild,'<input role="combobox" aria-controls="suggestions" placeholder="'+host.getAttribute('placeholder')+'">').firstElementChild;

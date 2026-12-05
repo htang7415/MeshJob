@@ -657,7 +657,7 @@ test('SmartRecruiters saved application forms fill Preliminary questions without
       ['Are you a veteran?','Prefer not to answer'],
       ['Do you have a disability?','No'],
       ['What is your gender?','Male'],
-      ['How would you identify your race?','African American']
+      ['How would you identify your race?','East Asian']
     ];
     assert.equal(await rpc(dashboard,'answers:save',{answers:answers.map(([question,value])=>({question,value}))}),answers.length);
     const panel=await context.newPage();
@@ -687,7 +687,7 @@ test('SmartRecruiters saved application forms fill Preliminary questions without
     });
     assert.deepEqual(await page.locator('spl-autocomplete').evaluateAll(hosts=>hosts.map(host=>[
       host.getAttribute('value'),host.shadowRoot.querySelector('spl-input').shadowRoot.querySelector('input').value
-    ])),[['0','Male'],['0','Black or African American']]);
+    ])),[['0','Male'],['2','Asian']]);
     assert.equal(await page.locator('[data-test="consent-box"] input').isChecked(),true);
     const referralInput=page.locator('spl-input#question_referral input');
     assert.equal(await referralInput.inputValue(),'');

@@ -604,7 +604,7 @@ const handlers={
       for(const row of (message.answers??[]).slice(0,40)) {
         const target=learnedAnswerTarget(row,app??{},answers);
         if(!target) continue;
-        await saveAnswer({...target,value:row.value});
+        await saveAnswer({...target,value:row.value},app);
         saved++;
       }
       if(app) await db.runtime.delete('learn:'+app.id);

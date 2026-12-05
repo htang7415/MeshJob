@@ -4,7 +4,7 @@ import { db, settings } from './db.js';
 import { sidebarNewJobs } from './discover-visibility.js';
 import { autoFillFieldKey, canAutoFillField, recordAutoFillPass } from './autofill-attempts.js';
 import { ATS_ORIGINS, canonicalUrl, cleanWorkdayCompany, experienceRequirement, httpUrl, levelOf, normalized, preferenceDecision, sponsorshipEvidence, usableWorkdayCompany, workdayTenant } from './domain.js';
-import { createFillPlan, fieldKey, fieldQuestion, learnedAnswerTarget, officeChoice, pickBinaryOption, preferenceQuestion, registrationEmailField, screeningPreset, screeningQuestion, validPriorRoles } from './form-rules.js';
+import { createFillPlan, fieldKey, fieldQuestion, learnedAnswerTarget, officeChoice, pickBinaryOption, preferenceQuestion, registrationEmailField, savedFieldQuestion, screeningPreset, screeningQuestion, validPriorRoles } from './form-rules.js';
 import { pickResume } from './resumes.js';
 import { currentMaterials, saveAnswer, TAILORED_RESUME, versionLabel } from './materials.js';
 import { appliedLevel, LEVELS } from './preferences.js';
@@ -393,7 +393,7 @@ async function stopFill() {
   await rpc('form:stop',{tabId:state.tab.id,documentId:state.inspection?.formDocumentId});
 }
 function setScreeningAnswers(questions) {
-  const {tabId,page}=pageRef(), step=state.inspection.step, company=draftCompany(state.app), applicationId=state.app.id;
+  const {tabId,page}=pageRef(), step=state.inspection.step, app=state.app, company=draftCompany(app), applicationId=app.id;
   const plan=createFillPlan(questions.map(preset=>preset.row),{
     profile:state.config.profile,answers:state.answers,job:state.app,preferences:state.config.preferences
   });
@@ -422,7 +422,7 @@ function setScreeningAnswers(questions) {
     });
     if(!selected.length) throw new Error('Choose at least one answer.');
     await db.transaction('rw',db.answers,async()=>{
-      for(const answer of selected) await saveAnswer(answer);
+      for(const answer of selected) await saveAnswer(answer,app);
     });
     await busyWith(()=>fillPage(),{wait:true});
   },'Save and fill');
@@ -580,7 +580,7 @@ function learnView() {
   if(!state.app) return null;
   const rows=(state.learn?.answers??[]).flatMap(row=>{
     const target=learnedAnswerTarget(row,state.app,state.answers);
-    if(!target||state.answers.some(answer=>fieldQuestion(answer.questionKey)===fieldQuestion(target.question)&&answer.scope===target.scope&&
+    if(!target||state.answers.some(answer=>savedFieldQuestion(answer,state.app)===fieldQuestion(target.question,state.app)&&answer.scope===target.scope&&
       (target.scope==='global'||normalized(answer.context)===normalized(target.context)))) return [];
     return [{row,target}];
   });
