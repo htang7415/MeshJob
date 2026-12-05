@@ -2315,6 +2315,34 @@ import { attachmentResult } from './attachment-result.js';
     }
     return issues;
   }
+  async function typeWorkableDate(node,value,active) {
+    // React uses focusin to enter editing mode, including when the side panel owns window focus.
+    let focused=false;
+    const seen=()=>{focused=true;};
+    node.addEventListener('focusin',seen,{once:true});
+    node.focus({preventScroll:true});
+    node.removeEventListener('focusin',seen);
+    if(!focused) node.dispatchEvent(new FocusEvent('focusin',{bubbles:true,composed:true}));
+    node.click();
+    await nextTask();
+    for(const digit of value.replace('/','')) {
+      if(!active()) return;
+      const keyCode=digit.charCodeAt(0);
+      const keys={key:digit,code:'Digit'+digit,keyCode,which:keyCode,bubbles:true,cancelable:true,composed:true};
+      node.dispatchEvent(new KeyboardEvent('keydown',keys));
+      const input={data:digit,inputType:'insertText',bubbles:true,composed:true};
+      if(node.dispatchEvent(new InputEvent('beforeinput',{...input,cancelable:true}))) {
+        const start=node.selectionStart,end=node.selectionEnd;
+        setProperty(node,node.value.slice(0,start)+digit+node.value.slice(end),'value');
+        // The mask uses the selection at input time and moves it past the slash it inserts.
+        node.setSelectionRange(start+1,start+1);
+        node.dispatchEvent(new InputEvent('input',input));
+      }
+      node.dispatchEvent(new KeyboardEvent('keyup',keys));
+    }
+  }
+  const workableDateField=id=>id==='start_date'||id==='end_date';
+  const workableDateValue=value=>trim(value).replace(/^([1-9])\/(\d{4})$/,'0$1/$2');
   async function fillWorkableHistory(history,active,results) {
     const issues=[];
     for(const kind of ['experience','education']) {
@@ -2354,13 +2382,13 @@ import { attachmentResult } from './attachment-result.js';
           form=editor();
           if(!visible(form)) throw new Error('Could not open the entry editor.');
           const field=id=>form.querySelector('#'+id);
-          const current=field('current');
-          const isCurrent=()=>current?.getAttribute('aria-checked')==='true';
-          if(experience&&record.current&&!isCurrent()&&!safeClick(current))
-            throw new Error('Could not mark the entry as current.');
+          const isCurrent=()=>field('current')?.getAttribute('aria-checked')==='true';
+          const didNotKeep=id=>new Error('Workable did not keep the '+id.replaceAll('_',' ')+'.');
+          if(experience&&record.current&&!isCurrent()&&!safeClick(field('current')))
+            throw didNotKeep('current role setting');
           await nextTask();
           if(!active()) return issues;
-          if(experience&&isCurrent()!==!!record.current) throw new Error('Workable did not retain the current role setting.');
+          if(experience&&isCurrent()!==!!record.current) throw didNotKeep('current role setting');
 
           const values=experience?{title:name,company:trim(record.employer),summary:record.description}:
             {school:name,field_of_study:trim(record.field),degree:trim(record.degree)};
@@ -2375,27 +2403,31 @@ import { attachmentResult } from './attachment-result.js';
             if(!active()) return issues;
             const node=field(id);
             if(!visible(node)||node.disabled||node.readOnly) throw new Error('Workable did not show the '+id.replaceAll('_',' ')+' field.');
-            node.focus({preventScroll:true});
-            if(node.placeholder==='MM/YYYY') {
-              // Send each digit as an input event so the mask can insert the slash.
-              for(let index=0;index<value.length;index++) {
-                if(value[index]!=='/') textInput(node,value.slice(0,index+1),value[index]);
-              }
-            } else setNative(node,value,'value',false);
+            if(workableDateField(id)) await typeWorkableDate(node,value,active);
+            else {
+              node.focus({preventScroll:true});
+              setNative(node,value,'value',false);
+            }
+            if(!active()) return issues;
             commitTextInput(node);
             await nextTask();
           }
           if(!active()) return issues;
-          if(entries.some(([id,value])=>field(id)?.value!==value)||
-            experience&&isCurrent()!==!!record.current||record.current&&field('end_date')?.value)
-            throw new Error('Workable did not retain an entry field.');
+          for(const [id,value] of entries) {
+            const actual=field(id)?.value;
+            if((workableDateField(id)?workableDateValue(actual):trim(actual))!==trim(value)) throw didNotKeep(id);
+          }
+          if(experience&&isCurrent()!==!!record.current) throw didNotKeep('current role setting');
+          if(record.current&&trim(field('end_date')?.value)) throw didNotKeep('end_date');
           if(!safeClick(form.querySelector('button[data-ui="save-section"]'))) throw new Error('Could not save the entry.');
           const validation=()=>{
             const alert=[...form.querySelectorAll('[role="alert"],[data-ui="error"],.field-error')].find(node=>visible(node)&&trim(node.textContent));
             const invalid=form.querySelector('[aria-invalid="true"],input:invalid,textarea:invalid');
             const detail=invalid?.getAttribute('aria-describedby')?.split(/\s+/).map(id=>doc.getElementById(id)).find(node=>visible(node)&&trim(node.textContent));
-            return trim(alert?.textContent||detail?.textContent||invalid?.validationMessage)||
-              (invalid?'Workable rejected an entry field.':'');
+            const message=trim(alert?.textContent||detail?.textContent);
+            if(message||!invalid) return message;
+            const name=(invalid.id||invalid.name||nativeLabel(invalid)).replaceAll('_',' ');
+            return trim((name?'Workable rejected the '+name+'.':'Workable rejected the entry.')+' '+(invalid.validationMessage||''));
           };
           await waitingFor(()=>!active()||!visible(editor())&&saved(record)||validation(),2500);
           if(!active()) return issues;

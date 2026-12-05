@@ -728,17 +728,25 @@ test('Workable saves missing history entries without duplicating cards or submit
 
     const ref=await inspect();
     const {application}=await rpc(dashboard,'form:prepare',{tabId:targetId,inspection:ref,job:ref.job});
-    await rpc(dashboard,'settings:update',{config:{profile:{education:[
-      {school:'Invalid Dates College',start:'2022-01',end:'2021-01'},
-      {school:'Next College',start:'2022-01',end:'2023-01'}
-    ]}}});
+    await page.evaluate(()=>document.querySelector('form').addEventListener('focusout',event=>{
+      const editor=event.target.closest('[data-ui="editor"]');
+      if(event.target.id==='company'&&editor?.querySelector('#title').value==='Rejected Company Role') event.target.value='';
+    }));
+    await rpc(dashboard,'settings:update',{config:{profile:{
+      experience:[{title:'Rejected Company Role',employer:'Sample Lab'}],
+      education:[{school:'Invalid Dates College',start:'2022-01',end:'2021-01'},
+        {school:'Next College',start:'2022-01',end:'2023-01'}]
+    }}});
     const result=await rpc(dashboard,'form:fill',{tabId:targetId,page:ref.page,revision:ref.revision,
       applicationId:application.id,plan:[],inlineHistory:true});
-    assert.deepEqual(result.historyIssues,[{label:'Education · Invalid Dates College',error:'End date must be after start date.'}]);
+    assert.deepEqual(result.historyIssues,[
+      {label:'Experience · Rejected Company Role',error:'Workable did not keep the company.'},
+      {label:'Education · Invalid Dates College',error:'End date must be after start date.'}
+    ]);
     assert.deepEqual(result.results.map(({label,state})=>({label,state})),[{label:'Next College',state:'filled'}]);
     assert.equal(await page.locator('[data-ui="editor"]').count(),0);
     const final=await state();
-    assert.equal(final.cancelled,2);
+    assert.equal(final.cancelled,3);
     assert.equal(final.submissions,0);
     assert.equal(final.cookieClicks,0);
   } finally {await close();}

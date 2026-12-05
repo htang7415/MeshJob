@@ -1083,13 +1083,34 @@ function mountWorkableHistory() {
     const dates={start_date:'',end_date:''};
     for(const key of Object.keys(dates)) {
       const control=field(key);
-      let digits='';
-      control.addEventListener('input',event=>{
-        const next=control.value.replace(/\D/g,'');
-        if(event.inputType==='insertText'&&next.length===digits.length+1) digits=next.slice(0,6);
-        control.value=digits.replace(/^(\d{2})(\d)/,'$1/$2');
+      let value='',caret=0,editing=false,insertion;
+      control.addEventListener('focusin',()=>{editing=true;});
+      control.addEventListener('beforeinput',event=>{
+        insertion=undefined;
+        if(!editing||event.inputType!=='insertText'||!/^\d$/.test(event.data)) return;
+        const start=control.selectionStart,end=control.selectionEnd;
+        insertion={digit:event.data,value:value.slice(0,start)+event.data+value.slice(end),caret:start+1};
       });
-      control.addEventListener('focusout',()=>{dates[key]=control.value;});
+      control.addEventListener('input',event=>{
+        if(insertion&&event.inputType==='insertText'&&event.data===insertion.digit&&
+          control.value===insertion.value&&control.selectionStart===insertion.caret&&control.selectionEnd===insertion.caret) {
+          const digits=control.value.replace(/\D/g,'');
+          if(digits.length<=6) {
+            const digitCaret=control.value.slice(0,insertion.caret).replace(/\D/g,'').length;
+            value=digits.replace(/^(\d{2})/,'$1/');
+            caret=digitCaret+(digitCaret>=2?1:0);
+          }
+        }
+        insertion=undefined;
+        control.value=value;
+        control.setSelectionRange(caret,caret);
+      });
+      control.addEventListener('focusout',()=>{
+        editing=false;
+        insertion=undefined;
+        dates[key]=value;
+        control.value=value.replace(/^0([1-9]\/\d{4})$/,'$1');
+      });
     }
     const checkbox=item.querySelector('input[name="current"]');
     checkbox?.addEventListener('change',()=>{
