@@ -259,7 +259,8 @@ function officeHint(row) {
 const needsType=(fields,type)=>fields.some(row=>row.type==='file'&&!row.filled&&!row.disabled&&fieldKey(row)===type);
 const canPrepareRows=(found,profile)=>found.job.provider==='workday'&&normalized(found.step)==='my experience'&&
   !!(profile.experience?.length||profile.education?.length||httpUrl(profile.website)||httpUrl(profile.linkedin));
-const canFillPage=(found,profile)=>found.fields.length>0||canPrepareRows(found,profile);
+const canFillSmartHistory=(found,profile)=>found.smartHistory&&(profile.experience?.length||profile.education?.length);
+const canFillPage=(found,profile)=>found.fields.length>0||canPrepareRows(found,profile)||canFillSmartHistory(found,profile);
 // After explicit Autofill, fill newly revealed fields and retry incomplete fields once per step.
 const autoSteps=new Map();
 const autoApplications=new Set();
@@ -331,7 +332,8 @@ async function fillPage(autoKey) {
     const plan=createFillPlan(pending,{profile,answers,job,applications,preferences:state.config.preferences,otherSchool,materials:{
       resume:needsType(pending,'resume')?await material('resume'):null,
       cover:needsType(pending,'cover')?await material('cover'):null,coverText:state.coverText}});
-    if(!plan.length) break;
+    const smartHistory=pass===0&&!autoKey&&!!canFillSmartHistory(found,profile);
+    if(!plan.length&&!smartHistory) break;
     if(diagnostics) {
       const ids=new Set(plan.map(entry=>entry.id));
       diagnostics.attempted.push(...ids);
@@ -340,7 +342,7 @@ async function fillPage(autoKey) {
     }
     let next;
     try {
-      next=await rpc('form:fill',{...ref,applicationId:app.id,plan,materials:state.selected,tracePrompts:!!diagnostics});
+      next=await rpc('form:fill',{...ref,applicationId:app.id,plan,materials:state.selected,tracePrompts:!!diagnostics,smartHistory});
     } catch(error) {
       queueRetry();
       throw error;
@@ -360,7 +362,7 @@ async function fillPage(autoKey) {
       const draft=draftJob();
       await saveApplication({...draft,source:draft.attribution,location:office.value,countries:office.countries},{existingId:app.id});
     }
-    result=result?{...next,results:[...result.results,...next.results]}:next;
+    result=result?{...next,historyIssues:result.historyIssues??next.historyIssues,results:[...result.results,...next.results]}:next;
     fields=next.fields;
     if(next.challenge||next.cancelled) break;
   }
@@ -373,7 +375,7 @@ async function fillPage(autoKey) {
   queueRetry();
   if(activeTab!==ref.tabId||state.inspection?.page!==ref.page) return;
   result??={results:[],fields,unresolved:requiredOpen(fields),errors:0,cancelled:prepared?.cancelled||state.cancelled,challenge:prepared?.challenge};
-  const issues=prepared?.issues??[];
+  const issues=prepared?.issues??result.historyIssues??(autoKey&&found.smartHistory?state.result?.issues:undefined)??[];
   if(diagnostics) {
     diagnostics.issues=issues;
     publish();
@@ -641,7 +643,7 @@ function formView() {
     postingScreening(),
     el('section',{class:'group'},
       el('p',{class:'progress','aria-live':'polite'},[found.job.provider==='workday'&&found.step,fields.length?fields.length+' fields · '+open.length+' required to fill':
-        canPrepareRows(found,state.config.profile)?'Ready to add profile entries':!found.accessRestricted&&'Waiting for the form…'].filter(Boolean).join(' · ')),
+        canPrepareRows(found,state.config.profile)||canFillSmartHistory(found,state.config.profile)?'Ready to add profile entries':!found.accessRestricted&&'Waiting for the form…'].filter(Boolean).join(' · ')),
       needsEmbed?button(embedded.provider==='comeet'?'Allow Comeet form':'Allow Greenhouse form',task(async()=>{await permit([embedded.origin+'/*'],['webNavigation']);await scan();}),'primary wide'):
         state.busy?el('div',{class:'actions'},el('span',{class:'subtle',role:'status'},'Filling…'),button('Stop',task(stopFill),'small')):
           registration?signUpButtons(fields):

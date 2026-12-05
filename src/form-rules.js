@@ -272,7 +272,7 @@ const rules = [
   ['familyName',/^(?:legal )?(?:last|family|sur) name$|^surname$|^last$|^lastname$/],
   ['preferredName',/^(?:preferred|chosen|display) (?:(?:first|given) )?name$|^name you go by$|^what name should we call you$/],
   ['fullName',/^(?:legal (?:full )?|full (?:legal )?|applicant |your )?name$|^fullname$|^(?:your )?first and last name$/],
-  ['email',/^(?:(?:primary|contact|personal|login|confirm|re enter) )?e ?mail(?: address)?(?: personal)?$|^where can we email you$/],
+  ['email',/^(?:(?:primary|contact|personal|login|confirm(?: your)?|re enter) )?e ?mail(?: address)?(?: personal)?$|^where can we email you$/],
   ['phoneCountry',/^(?:phone |telephone |mobile )?country(?: region| territory)? (?:diall?ing |calling |phone )?code$|^(?:international )?(?:diall?ing|calling) code$/],
   ['phoneType',/^(?:phone )?(?:device |number )?type$|^phone device type$|^type of phone(?: number)?$/],
   ['phone',/^(?:(?:primary|contact|mobile|home|cell|daytime) )?(?:phone|telephone|mobile|cell)(?: number)?$|^(?:best )?contact number$|^(?:what is )?(?:the |your )?best (?:phone|telephone|contact) number(?: to reach you(?: at)?)?$/],
@@ -1407,6 +1407,9 @@ export function createFillPlan(fields,{profile={},answers=[],job={},applications
       const country=trim(profile.country);
       const value=trim(profile.phoneCountry)||country;
       return value?[{id:field.id,value,country,authority:'profile'}]:[];
+    }
+    if(key==='city'&&field.smartCity&&profile.city) {
+      return [{id:field.id,value:profile.city,place:{region:profile.region},authority:'profile'}];
     }
     if(key==='skills') {
       const skills=distinctValues(profile.skills);

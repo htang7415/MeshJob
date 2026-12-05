@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fill and save missing experience and education entries on SmartRecruiters oneclick applications, including dates and current status. Fill city, phone country code, and email confirmation on the same form.
+
 ## 0.0.2
 
 - Recognize Workday skill names with parenthetical abbreviations or descriptions, preserve spelling in searches, and search the skills picker once per automatic step fill.

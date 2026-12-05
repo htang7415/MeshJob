@@ -7,7 +7,7 @@ import { openChrome } from '../scripts/chrome-cdp.mjs';
 import { percentile } from '../src/stats.js';
 import { usStatus } from '../src/domain.js';
 import { CATALOG } from '../src/catalog.js';
-import { groupedWorkdaySources,smartRecruitersOneClickHtml } from './fixtures/ats-autofill.mjs';
+import { fakeProfile,fixtureUrls,groupedWorkdaySources,smartRecruitersHistoryHtml,smartRecruitersOneClickHtml } from './fixtures/ats-autofill.mjs';
 import { workdayFromMonthYear, workdayValidationForm } from './fixtures/workday-experience.mjs';
 import { mountWorkdaySourcePrompt,workdaySourcePrompts } from './fixtures/workday-source.mjs';
 import { nationwideRoles, nationwideScreening, nationwideSms, screeningEmployer, screeningLabels, verifiedScreeningLabels, veteranLabel, veteranOptions } from './fixtures/workday-screening.mjs';
@@ -575,6 +575,49 @@ test('SmartRecruiters scans and fills open shadow roots and Greenhouse fills the
     assert.equal(await gh.locator('#start-year--0').inputValue(),'2020');
     assert.equal(await until(()=>gh.locator('#end-month--1').inputValue()),'JUN');
     assert.equal(await gh.locator('#end-month--0').inputValue(),'MAY');
+  } finally {await close();}
+});
+
+test('SmartRecruiters saved application forms fill and save every missing history entry',async()=>{
+  const {context,dashboard,id,close}=await contextFor(baseDist,'smartrecruiters-history');
+  try {
+    const [current,past]=fakeProfile.experience;
+    const profile={...fakeProfile,experience:[current,{...past,location:'Unlisted City, IL'},
+      {title:'Imported Engineer',employer:'Imported Studio'}],
+    education:[{school:'Imported College'},
+      {school:'Fixture University',degree:'Bachelor of Science',field:'Computer Science',start:'2014-09',end:'2018-05'},
+      {school:'Sample Institute',degree:'Master of Science',field:'Statistics',start:'2024-08',current:true}]};
+    await rpc(dashboard,'settings:update',{config:{...defaultConfig,profile}});
+    const panel=await context.newPage();
+    await panel.goto('chrome-extension://'+id+'/panel.html');
+    const page=await context.newPage(), address=fixtureUrls.smartrecruiters;
+    await page.route(address,route=>route.fulfill({contentType:'text/html',body:smartRecruitersHistoryHtml}));
+    await page.goto(address);
+    await page.bringToFront();
+    const autofill=panel.getByRole('button',{name:'Autofill',exact:true});
+    await autofill.click();
+    const saved=await until(()=>page.evaluate(()=>{
+      const {saved}=window.smartHistoryFixture;
+      return saved.experience.length===3&&saved.education.length===3&&saved;
+    }),25000);
+    assert.deepEqual(saved,{
+      experience:[{title:'Imported Engineer',employer:'Imported Studio'},
+        {...current,location:'Chicago, Illinois, United States',end:''},{...past,location:''}],
+      education:[{school:'Imported College'}, {...profile.education[1],current:false}, {...profile.education[2],end:''}]
+    });
+    const verify=async()=>{
+      assert.deepEqual(await page.evaluate(()=>{
+        const {added,cancelled,submissions,contact}=window.smartHistoryFixture;
+        return {added,cancelled,submissions,contact:contact()};
+      }),{added:{experience:1,education:2},cancelled:0,submissions:0,
+        contact:{city:'Chicago, Illinois, United States',country:'US',confirm:fakeProfile.email}});
+      assert.equal(await page.locator('oc-experience-edit-form,oc-education-edit-form').count(),0);
+      assert.equal(await page.locator('ul[data-test="validation-summary"] > li').count(),0);
+    };
+    await verify();
+    await autofill.click();
+    await panel.getByText('Nothing new to fill.',{exact:true}).waitFor();
+    await verify();
   } finally {await close();}
 });
 
