@@ -393,7 +393,7 @@ async function stopFill() {
   await rpc('form:stop',{tabId:state.tab.id,documentId:state.inspection?.formDocumentId});
 }
 function setScreeningAnswers(questions) {
-  const {tabId,page}=pageRef(), step=state.inspection.step, company=draftCompany(state.app), applicationId=state.app.id;
+  const {tabId,page}=pageRef(), step=state.inspection.step, app=state.app, company=draftCompany(app), applicationId=app.id;
   const plan=createFillPlan(questions.map(preset=>preset.row),{
     profile:state.config.profile,answers:state.answers,job:state.app,preferences:state.config.preferences
   });
@@ -422,7 +422,7 @@ function setScreeningAnswers(questions) {
     });
     if(!selected.length) throw new Error('Choose at least one answer.');
     await db.transaction('rw',db.answers,async()=>{
-      for(const answer of selected) await saveAnswer(answer);
+      for(const answer of selected) await saveAnswer(answer,app);
     });
     await busyWith(()=>fillPage(),{wait:true});
   },'Save and fill');

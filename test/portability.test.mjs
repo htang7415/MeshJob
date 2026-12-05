@@ -4,11 +4,12 @@ import { beforeEach, test } from 'node:test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { db } from '../src/db.js';
 import { DEFAULTS, hash } from '../src/domain.js';
-import { ANSWER_QUESTION_LIMIT, fieldQuestion, sponsorshipStatus } from '../src/form-rules.js';
+import { ANSWER_QUESTION_LIMIT, createFillPlan, fieldQuestion, learnedAnswerTarget, screeningPreset, screeningQuestion, sponsorshipStatus } from '../src/form-rules.js';
 import { materialFor, saveAnswer, saveSponsorshipAnswers, versionLabel } from '../src/materials.js';
 import { applicationCSV, csvPreview, importApplicationCSV, makeBackup, previewBackup, restoreBackup } from '../src/portability.js';
 import { saveApplication, setTailoredResume } from '../src/tracker.js';
 import { detectSource } from '../src/sources.js';
+import { screeningEmployer, screeningLabels, verifiedScreeningLabels } from './fixtures/workday-screening.mjs';
 
 const at='2026-11-26T12:00:00.000Z', earlier='2026-11-25T12:00:00.000Z';
 const url='https://boards.greenhouse.io/example/jobs/123';
@@ -66,6 +67,48 @@ test('saving employer answers preserves third-party questions with old generic k
     assert.equal(thirdPartyAnswer.id,legacy.id);
     assert.equal((await db.answers.get(original.id)).value,'No');
   }
+});
+
+test('learning a Workday relatives answer updates the company screening answer for the next application',async()=>{
+  const url='https://meshjob-fixture.wd5.myworkdayjobs.com/Careers/job/Remote/Program_Coordinator_R655/apply';
+  const {application:app}=await saveApplication({url,company:screeningEmployer,title:'Program Coordinator'});
+  const field={id:'relatives',label:screeningLabels.relatives,type:'combobox',workday:true,options:['Yes','No']};
+  const preset=screeningPreset(field,app,[]);
+  const original=await saveAnswer({question:screeningQuestion(field.label).question,scope:preset.scope,context:app.company,value:'No'},app);
+  assert.equal(createFillPlan([field],{job:app,answers:[original]})[0]?.value,'No');
+  const row={question:screeningLabels.relatives,value:'Yes',scope:'company'};
+  const target=learnedAnswerTarget(row,app,[original]);
+  const updated=await saveAnswer({...target,value:row.value},app);
+  assert.equal(updated.id,original.id);
+  assert.equal(updated.revision,2);
+  assert.deepEqual(await db.answers.toArray(),[updated]);
+  assert.equal(preset.question,original.question);
+  const {application:next}=await saveApplication({url:url.replace('_R655','_R656'),company:screeningEmployer,title:'Program Coordinator'});
+  assert.notEqual(next.id,app.id);
+  assert.equal(createFillPlan([field],{job:next,answers:[updated]})[0]?.value,'Yes');
+  const shortened={...field,label:field.label.replace(' of Massachusetts','')};
+  assert.equal(createFillPlan([shortened],{job:next,answers:[updated]})[0]?.value,'Yes');
+  const otherState={...field,label:field.label.replace('Massachusetts','California')};
+  assert.deepEqual(createFillPlan([otherState],{job:next,answers:[updated]}),[]);
+});
+
+test('Workday relationship answers recognize employer aliases and keep named third parties separate',async()=>{
+  const app={company:'Intel US',url:'https://intel.wd1.myworkdayjobs.com/Careers/job/Engineer_R1/apply'};
+  const field=company=>({id:'relationships',label:verifiedScreeningLabels(company).relationships,type:'combobox',options:['Yes','No']});
+  const plan=async company=>createFillPlan([field(company)],{job:app,answers:await db.answers.toArray()})[0]?.value;
+  const hiring=field('Intel LLC or any of its affiliates'), thirdParty=field('Ernst & Young');
+  const companyScope={scope:'company',context:app.company};
+  const original=await saveAnswer({question:screeningPreset(hiring,app,[]).question,...companyScope,value:'No'},app);
+  const revised=await saveAnswer({question:hiring.label,...companyScope,value:'Yes'},app);
+  assert.equal(revised.id,original.id);
+  assert.equal(await plan('Intel, Inc.'),'Yes');
+  assert.equal(await plan('Ernst & Young'),undefined);
+  const target=learnedAnswerTarget({question:thirdParty.label},app,[revised]);
+  assert.equal(target.question,thirdParty.label);
+  const saved=await saveAnswer({...target,value:'No'},app);
+  assert.notEqual(saved.id,revised.id);
+  assert.equal(await plan('Ernst & Young'),'No');
+  assert.equal(await plan('Intel, Inc.'),'Yes');
 });
 
 test('save removes duplicate stored field keys without merging unrelated custom keys',async()=>{

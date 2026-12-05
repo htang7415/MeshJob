@@ -177,7 +177,7 @@ Work-eligibility and EEO answers use standard choices (EEO-1/OMB race and ethnic
 
 Autofill selects Yes for a combined age-18 and US work authorization question only when both saved answers are Yes. For screening questions that ask for details only after a Yes, autofill selects No only when the applicable saved answer is No.
 
-Former-employee and relatives questions share a hiring-employer answer when the prompt refers to the hiring employer by context or by its normalized company name. A prompt naming a third party keeps its own answer key.
+Former-employee, relatives, and relationship questions use their corresponding hiring-employer answer when the prompt identifies the employer by context, normalized company name, or Workday tenant or catalog name. Employer names may omit a conjunction, legal suffix, or state qualifier. A prompt naming a third party keeps its own answer key.
 
 **Learning answers.** When the user submits a form, MeshJob reads the non-sensitive questions the user answered by hand and offers, in the Side Panel, "Save N answers for next time" with per-item checkboxes. Saved items become verified answers scoped globally. Critical fields (section 5) are saved only when the user ticks them explicitly. Nothing is saved silently, and AI drafts are never saved without the same confirmation.
 

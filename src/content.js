@@ -847,7 +847,7 @@ import { attachmentResult } from './attachment-result.js';
         continue;
       }
       const screening=screeningQuestion(row.label);
-      const label=screening?.kind==='relatives'?row.label:screening?.question??row.label;
+      const label=['relatives','relationships'].includes(screening?.kind)?row.label:screening?.question??row.label;
       const entry={...row,label,value:readValue(node,row.type),byMeshJob:row.meshJobOwned};
       if(learnable(entry)) answers.push({question:entry.label.slice(0,ANSWER_QUESTION_LIMIT),value:entry.value.slice(0,400),type:row.type,consent:!!row.consent,critical:!!row.critical||workdayConsent(row)});
     }

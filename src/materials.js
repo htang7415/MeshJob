@@ -65,13 +65,13 @@ export async function storeMaterial({file,type,label,tags,text,id,signal}) {
   });
   return {item,warning};
 }
-export async function saveAnswer(raw) {
+export async function saveAnswer(raw,application) {
   return db.transaction('rw',db.answers,async()=>{
     let old=raw.id?await db.answers.get(raw.id):null;
     const scope=['company','global','role'].includes(raw.scope)?raw.scope:old?.scope??'global';
     const context=scope==='global'?'':trim(raw.context??old?.context).slice(0,240);
     const prompt=trim(raw.question).slice(0,ANSWER_QUESTION_LIMIT), work=workQuestion(prompt);
-    const job=scope==='company'?{company:context}:undefined;
+    const job=scope==='company'?{company:context,url:application?.url}:undefined;
     const question=work?.negative?work.question:prompt, questionKey=fieldQuestion(question,job);
     const response=String(raw.value??'').trim().slice(0,6000);
     const value=work?.negative?oppositeBinary(response):response;

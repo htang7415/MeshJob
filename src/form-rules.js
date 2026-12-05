@@ -1,4 +1,4 @@
-import { comeetPosting, countriesIn, countryName, distinctValues, httpUrl, normalized, structuredValue, trim, usPlace, usStatus } from './domain.js';
+import { comeetPosting, countriesIn, countryName, distinctValues, httpUrl, normalized, structuredValue, trim, usPlace, usStatus, workdayEmployer, workdayTenant } from './domain.js';
 import { ownedPlanKey } from './fill-ownership.js';
 
 export function greenhouseEmbed(value) {
@@ -180,7 +180,7 @@ const screeningPatterns={
   relatives:/^(?:do you (?:currently )?have (?:any )?(?:relatives?(?: or affiliates?)?|family members?) (?:that (?:are )?|who (?:are )?)?(?:working for|working at|employed by|employed at|employed with) .+|do any of your (?:family household|family or household|family|household) members (?:currently )?work\b.+)$/,
   businessInterest:/^(?:are you (?:an? )?(?:owner|investor)(?: or (?:an? )?investor)? (?:in|of)|(?:do you (?:have|hold)|i (?:have|hold)) (?:an? |any )?(?:ownership|financial|ownership or financial) (?:interest|stake) in) (?:an? |any )?(?:business partner of|(?:company|business|organization) (?:that does business|doing business) with) (?!.*\b(?:and do you|or are you|if yes|explain)\b).+$/,
   conflict:/^(?:(?:do you|i) have|are you aware of) (?:an? |any )?(?:actual or potential )?conflicts? of interest with (?!.*\b(?:and do you|or are you|if yes|explain)\b).+$/,
-  relationships:/^(?:(?:to help us avoid conflicts? of interest\b.*\b)?please indicate if you have|do you have) (?:any )?relatives or significant relationships with (?:someone|anyone) currently (?:working at|employed by) .+$/,
+  relationships:/^(?:(?:to help us avoid conflicts? of interest\b.*\b)?please indicate if you have|do you have) (?:any )?relatives or significant relationships with (?:someone|anyone) currently (?:working at|employed by) (.+)$/,
   roleObligations:/^do you have any contractual or other obligations? that (?:will|would|could) (?:restrict or impair|prevent|limit) you from performing (?:this|the) (?:role|job|position)(?: at .+)?$/,
   futureAuthorization:/^(?:do|will|would) you (?:need|require) (?:work|employment) authori[sz]ation in the future$/,
   governmentEmployment:/^(?:are you (?:currently )?(?:serving or have you ever served as a|or have you ever been a|a current or former) government employee|have you (?:ever|previously) (?:worked for (?:the|a) government|been (?:a government employee|employed by (?:the|a) government)))$/,
@@ -303,6 +303,7 @@ const families=[
     [/\b(?:race|racial|ethnicity|ethnic)\b/,RACE_KEY],[/\bgender\b/,'What is your gender?']]
     .map(([pattern,question])=>[text=>pattern.test(text)&&EEO_ASK.test(text)&&!QUALIFIED_DISABILITY.test(text)&&(text.split(' ').length<=16||/\bwith which you most closely identify$/.test(text))&&!/\b(?:if yes|if so|explain|why)\b/.test(text),questionText(question)])
 ];
+const employerScreening=kind=>kind==='relatives'||kind==='relationships';
 export const fieldQuestion = (value,job) => {
   const prompt=questionPrompt(value);
   const text=questionText(prompt);
@@ -310,7 +311,11 @@ export const fieldQuestion = (value,job) => {
   const country=citizenshipCountry(text);
   if(country) return questionText(citizenQuestion(country));
   const screening=screeningQuestion(value);
-  if(screening?.kind==='relatives'&&!hiringEmployer(relativesTarget(questionText(questionParts(prompt).title)),job)) return text;
+  if(employerScreening(screening?.kind)) {
+    const wording=questionText(questionParts(prompt).title);
+    const target=screening.kind==='relatives'?relativesTarget(wording):screeningPatterns.relationships.exec(wording)?.[1];
+    if(wording!==questionText(screening.question)&&!hiringEmployer(target,job)) return text;
+  }
   if(screening) return questionText(screening.question);
   const {title}=questionParts(prompt);
   if(multipleQuestions(title)||title.includes('?')&&!/\?\s*[*✱]*$/.test(title)) return text;
@@ -633,7 +638,7 @@ export function knownAnswerKey(question,job) {
   const key=fieldQuestion(question,job);
   return KNOWN_ANSWER_KEYS.has(key)?key:null;
 }
-const employerAnswerKeys=new Set([EMPLOYMENT_HISTORY,SCREENING.relatives.question].map(questionText));
+const employerAnswerKeys=new Set([EMPLOYMENT_HISTORY,SCREENING.relatives.question,SCREENING.relationships.question].map(questionText));
 export function savedFieldQuestion(answer,job) {
   const key=fieldQuestion(answer.questionKey,job);
   // Older answers may have stored the generic key even when their question names another company.
@@ -860,9 +865,20 @@ const employmentName=value=>normalized(value).replace(/^the /,'')
   .replace(/(?:^| )(?:(?:inc|incorporated|llc|llp|ltd|limited|corp|corporation|co|company|plc|gmbh|ag|sa|usa|united states)(?: |$))+$/,'');
 const companyContains=(a,b)=>!!a&&!!b&&(a===b||words(a).includes(words(b))||words(b).includes(words(a)));
 const thisEmployer=/^(?:us|(?:this|our|the) (?:company|organi[sz]ation|employer|firm|business))$/;
+const employerName=value=>employmentName(value).split(' ').filter(word=>word!=='and').join(' ');
+const affiliateSuffix=/ or (?:(?:any|one) of )?its (?:subsidiaries|affiliates|affiliate companies)$/;
 function hiringEmployer(target,job) {
-  const company=employmentName(job?.company);
-  return thisEmployer.test(target)||!!company&&employmentName(target)===company;
+  const primary=target?.replace(affiliateSuffix,'');
+  if(thisEmployer.test(primary)) return true;
+  const name=employerName(primary);
+  if(!name) return false;
+  const host=httpUrl(job?.url)?.hostname;
+  const tenant=workdayTenant(host);
+  return [job?.company,workdayEmployer(host)].some(value=>{
+    const company=employerName(value);
+    // Overlapping names ("Amazon" vs "Amazon.com Services") are the hiring employer; only an unrelated name is a third party.
+    return !!company&&companyContains(name,company);
+  })||!!tenant&&name.replaceAll(' ','')===employerName(tenant).replaceAll(' ','');
 }
 function employmentQuestion(label) {
   const {title}=questionParts(questionPrompt(label));
@@ -1159,7 +1175,7 @@ function screeningRule(field,job) {
   const rule=screeningQuestion(field.label);
   if(rule?.scope==='role'&&!job.id) return null;
   if(rule?.companyOnly&&!job.company) return null;
-  if(rule?.kind==='relatives'&&fieldQuestion(field.label,job)!==questionText(rule.question)) return {...rule,question:field.label};
+  if(employerScreening(rule?.kind)&&fieldQuestion(field.label,job)!==questionText(rule.question)) return {...rule,question:field.label};
   if(!rule?.roleSpecific) return rule;
   if(!job.company||!job.title) return null;
   return {...rule,question:rule.question+' Role: '+trim(job.requisition||job.url||job.title).slice(0,280),companyOnly:true};
@@ -1221,7 +1237,7 @@ function screeningPlan(field,rule,{profile,answers,job,applications}) {
   const employer=rule.kind==='businessInterest'?businessPartner.exec(wording)?.[1]:
     rule.kind==='conflict'?conflictEmployer.exec(wording)?.[1]:null;
   if(employer&&!thisEmployer.test(employer)&&employmentName(employer)!==employmentName(job.company)) return [];
-  const key=rule.kind==='relatives'?fieldQuestion(rule.question,job):questionText(rule.question);
+  const key=employerScreening(rule.kind)?fieldQuestion(rule.question,job):questionText(rule.question);
   const matching=matchingAnswers(field,key,answers,job).filter(answer=>
     rule.scope==='role'?answer.scope==='role':!rule.companyOnly||answer.scope==='company');
   const scoped=matching.filter(answer=>answer.scope!=='global');
