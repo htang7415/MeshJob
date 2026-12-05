@@ -43,6 +43,7 @@ test('race answers use safe category equivalents and keep exact labels first',()
 
 const optionLabels={
   'auth-us':'Yes, I am authorized',
+  'sponsor-workable-authorization':'YES',
   'start-earliest':'June 2035',
   'sms-recruiter':'I do not want to be contacted by text message.',
   'gender-select':'Man',

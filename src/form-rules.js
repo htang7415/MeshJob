@@ -333,6 +333,11 @@ const transforms = {
   'address-level2':'city','address-level1':'region',country:'country','country-name':'country','postal-code':'postal',
   organization:'currentEmployer','organization-title':'currentTitle'
 };
+const profileLinkRules = [
+  ['linkedin',/^(?:public )?linkedin(?: profile)?(?: url| link)?$/],
+  ['github',/^github(?: profile)?(?: url| link)?$/],
+  ['website',/^(?:personal )?(?:website|portfolio)(?: link| url)?$|^(?:a )?link (?:we should look at|you d like to share) (?:github|portfolio|papers|linkedin)\b.*\bportfolio\b/]
+];
 const rules = [
   ['givenName',/^(?:legal )?(?:first|given|forename) name$|^(?:first|firstname|forename)$/],
   ['familyName',/^(?:legal )?(?:last|family|sur) name$|^surname$|^last$|^lastname$/],
@@ -348,14 +353,14 @@ const rules = [
   ['region',/^(?:home |current )?(?:state|province|region|state (?:or )?(?:province(?: region)?|region)|territory)(?: (?:abbreviation|code|2 letter|two letter)(?: code| abbreviation)?)?$/],
   ['postal',/^(?:zip|zip postal|postal zip|postal|post) code$|^(?:zip|postal|postcode|zip postal|postal zip)$/],
   ['country',/^(?:current |home )?country(?: (?:of )?residence| region| territory)?$/],
-  ['linkedin',/^linkedin(?: profile)?(?: url| link)?$/],
-  ['github',/^github(?: profile)?(?: url| link)?$/],
-  ['website',/^(?:personal )?(?:website|portfolio)(?: link| url)?$|^(?:a )?link (?:we should look at|you d like to share) (?:github|portfolio|papers|linkedin)\b.*\bportfolio\b/],
+  ...profileLinkRules,
   ['currentEmployer',/^(?:current employer|current company|company name|employer name)$/],
   ['currentLocation',/^(?:your )?(?:current )?location(?: city)?$|^where are you (?:currently )?(?:located|based)(?: city state)?$|^where do you (?:currently )?live$|^where do you plan on working from(?: for payroll tax purposes)?$|^from where do you intend to work$|^current city and state of residence$/],
   ['summary',/^(?:professional (?:summary|bio)|career summary|summary of qualifications)$/],
   ['currentTitle',/^(?:current title|current job title|current position|job title)$/]
 ];
+const profileLinkHint=/\(\s*(?:(?:e\.g\.\s*)?https?:\/\/[^\s()]+|url|optional)\s*\)/gi;
+const profileFieldPrompt=text=>shortPrompt(text).replace(/^(?:(?:a|the) )?(?:link|url) (?:to|for) (?:your )?/,'');
 const requestedAddress=label=>/^(?:what is your )?full street address street city state zip$/.test(questionText(label));
 const legalAddress=label=>questionText(label)==='legal address';
 const cityAndRegion=label=>/^current city and state of residence$/.test(questionText(label));
@@ -384,9 +389,18 @@ export function fieldKey(field) {
   if (['text','url','textarea'].includes(field.type) && /^please provide your linkedin profile url if available$/.test(name)) return 'linkedin';
   if (field.phoneCountry) return 'phoneCountry';
   if (['text','textarea','select','skill-picker'].includes(field.type) && /^(?:add |search for )?skills$/.test(shortPrompt(name))) return 'skills';
-  const direct=shortPrompt(name).replace(/^(?:(?:a|the) )?(?:link|url) (?:to|for) (?:your )?/,'');
+  const direct=profileFieldPrompt(name);
   const exact=rules.find(([,r])=>r.test(name)||r.test(direct))?.[0];
   if (exact) return exact;
+  if (['text','url','textarea'].includes(field.type)) {
+    const label=String(field.label??'');
+    const withoutHint=label.replace(profileLinkHint,' ');
+    if (label!==withoutHint) {
+      const link=profileFieldPrompt(questionText(withoutHint));
+      const key=profileLinkRules.find(([,pattern])=>pattern.test(link))?.[0];
+      if (key) return key;
+    }
+  }
   if(field.workday&&identifiers==='country region'&&/^(?:state|province|region|territory)(?: (?:state|province|region|territory))*$/.test(name)) return 'region';
   const hasLabel=name && name!==identifiers && field.labelSource!=='identifier';
   const inferred=field.autocomplete && transforms[field.autocomplete];
@@ -550,6 +564,7 @@ const INTENTS=[
 ];
 const ASKS_YES_NO=/^(?:are|do|will|would|have|can|is|does)\b/;
 const ORACLE_SPONSORSHIP_SECTION=/^work authorization u s part ii will you now or in the future require sponsorship for employment visa status\b/;
+const REQUIRES_WORK_AUTHORIZATION=/^(?:will|do) you (?:require|need) (?:any kind of )?work authori[sz]ation(?: of any kind)?(?: (?:to work )?in (?:the )?(.+))?$/;
 // "sponsorship from Odyssey for work authorization": the work authorization is what the sponsorship is for.
 const SPONSORED_STATUS=/\bsponsor\w*\b[^?.]{0,60}?\b(?:for|of|to (?:obtain|maintain|continue(?: or extend)?|extend))\s+(?:(?:your|a)\s+)?(?:current\s+)?(?:work|employment)\s+(?:authori[sz]ation|status|visa)\b|\b(?:work|employment) authori[sz]ation sponsorship\b/;
 const COMPOUND=/\b(?:not|without|explain|describe|if yes|if so|other than|relocat\w*|willing)\b/;
@@ -577,7 +592,9 @@ export function workQuestion(label,job) {
   // Documentation is a separate confirmation, and immigration filings include more than employer sponsorship.
   if(/\b(?:provide documentation|(?:any )?immigration filing)\b/.test(text)) return null;
   const employerSupport=/^will you require employer support to obtain or maintain authori[sz]ation to work in that country(?: e g work permit)?$/.test(text);
-  let intents=employerSupport?['sponsorship']:INTENTS.filter(([,pattern])=>pattern.test(text)).map(([intent])=>intent);
+  const requiresAuthorization=REQUIRES_WORK_AUTHORIZATION.exec(questionText(prompt));
+  const requiresSponsorship=requiresAuthorization&&(!requiresAuthorization[1]||countryName(requiresAuthorization[1])===US);
+  let intents=employerSupport||requiresSponsorship?['sponsorship']:INTENTS.filter(([,pattern])=>pattern.test(text)).map(([intent])=>intent);
   if(intents.includes('sponsorship')&&SPONSORED_STATUS.test(text)&&!AUTHORIZATION_INTENT.test(text.replace(SPONSORED_STATUS,'')))
     intents=intents.filter(intent=>intent!=='authorization');
   if(intents.length!==1||intents[0]!=='authorization'&&text!==unqualified) return null;

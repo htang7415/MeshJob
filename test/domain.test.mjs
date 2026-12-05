@@ -478,6 +478,30 @@ test('Workable authorization radios match answers after the repeated question pr
   }
   assert.equal(radioOptionLabel('Are you eligible? YES',label),'Are you eligible? YES');
 });
+test('profile link labels accept parenthetical URL and format hints',()=>{
+  const profile={
+    linkedin:'https://www.linkedin.com/in/example',
+    github:'https://github.com/example',
+    website:'https://example.com'
+  };
+  const labels=[
+    ['LinkedIn profile URL','linkedin','text'],
+    ['Public LinkedIn profile URL (https://www.linkedin.com/in/...)','linkedin','text'],
+    ['GitHub (e.g. https://github.com/you)','github','url'],
+    ['Personal website (URL)','website','text'],
+    ['Portfolio URL (optional)','website','text'],
+    ['Please enter your portfolio (URL) link (optional) *','website','textarea']
+  ];
+  for(const [label,key,type] of labels) {
+    const field={id:key,label,type};
+    assert.equal(fieldKey(field),key,label);
+    assert.deepEqual(createFillPlan([field],{profile,job:{provider:'workable'}}),
+      [{id:key,value:profile[key],authority:'profile'}],label);
+  }
+  for(const label of ['LinkedIn profile URL (of a reference)','Portfolio URL (for a team project)','Other field (https://github.com/you)']) {
+    assert.equal(fieldKey({label,type:'text'}),null,label);
+  }
+});
 
 test('standard application questions use narrow attestation rules and independent profile facts',()=>{
   const fields=standardApplicationQuestions.map(([id,label,options])=>({id,label:label.replaceAll('Salesforce','Example Co'),options,type:'select'}));
