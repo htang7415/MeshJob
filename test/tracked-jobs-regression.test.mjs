@@ -242,6 +242,23 @@ test('tracked jobs | other official career routes retain IDs when locale or appl
   }
 });
 
+test('Discover uses full Workday requisitions from stored 0.0.1 rows with legacy aliases',async()=>{
+  const url='https://example.wd1.myworkdayjobs.com/External/job/Texas/Platform-Engineer_REQ-2024-01';
+  const keys=['workday-req:example:req-2024'];
+  const {application}=await saveApplication({...named,url},{stage:'Applied'});
+  const old={...application,keys};
+  await db.applications.put(old);
+  const job={...officialJob,id:'year-copy',url:url.replace('/External/','/Careers/'),keys};
+  const other={...job,id:'year-other',url:job.url.replace('2024-01','2024-02')};
+  await db.jobs.bulkPut([job,other]);
+  const stored=await db.jobs.bulkGet([job.id,other.id]);
+  const tracked=trackedJobs(stored,[await db.applications.get(old.id)]);
+  assert.equal(visibility(stored[0],24,{tracked,targeted:job.id}),'hidden');
+  assert.equal(visibility(stored[1],24,{tracked,targeted:other.id}),'visible');
+  assert.deepEqual(await db.applications.get(old.id),old);
+  assert.deepEqual(await db.jobs.bulkGet([job.id,other.id]),[job,other]);
+});
+
 test('Workday confirmation still resolves the original job after its form redirects away',async()=>{
   const job={...officialJob,...named,id:'workday-redirect',provider:'workday',url:workday,urls:[workday],keys:[]};
   await db.jobs.put(job);
@@ -292,6 +309,25 @@ test('Workday numbered requisitions with different titles stay visible on the sa
   const numbered={...app,url:url('External','Platform-Engineer','1218496')};
   const distinct={...jobs[1],url:url('External','Security-Engineer','1218496-2')};
   assert.equal(trackedJobs([distinct],[numbered]).has(distinct.id),false);
+});
+
+test('P5 | Workday suffix stripping alone cannot merge different full requisitions',()=>{
+  const posting=(site,id,ref,role=title)=>({...named,id,title:role,
+    url:`https://example.wd1.myworkdayjobs.com/${site}/job/Texas/Engineer_${ref}`});
+  for(const [base,copy] of [['R123456','R123456-2'],['R2024','R2024-15'],['1218496','1218496-2']]) {
+    const app=posting('External','app',base);
+    const job=posting('Careers','copy',copy,'  PLATFORM  ENGINEER ');
+    assert.equal(trackedJobs([job],[app]).get(job.id),app,copy);
+    assert.equal(trackedJobs([{...job,title:'Security Engineer'}],[app]).has(job.id),false,copy);
+    assert.equal(trackedJobs([{...job,title:''}],[app]).has(job.id),false,copy);
+  }
+  for(const [first,second] of [['REQ-2024-01','REQ-2024-02'],['REQ-2024','REQ-2024-01'],['JR-1001','JR-1002']]) {
+    const app=posting('External','app',first);
+    for(const site of ['External','Careers']) {
+      const job=posting(site,'other',second);
+      assert.equal(trackedJobs([job],[app]).has(job.id),false,second);
+    }
+  }
 });
 
 test('Discover hides copies linked to a 1.5.8 Workday requisition key',()=>{

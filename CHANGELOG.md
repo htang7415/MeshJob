@@ -4,6 +4,8 @@
 
 - Recognize Workday skill names with parenthetical abbreviations or descriptions, preserve spelling in searches, and search the skills picker once per automatic step fill.
 - Match Workday degree abbreviations and unique degree levels, and try up to three search terms for a saved school.
+- Keep Workday requisitions such as `REQ-2024-01` and `REQ-2024-02` separate in Discover and Tracker while preserving matches for applied jobs in older records.
+- Show the stored filename for an external resume in the Side Panel instead of "No resume".
 
 ## 0.0.1
 
