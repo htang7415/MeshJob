@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Fill and save missing experience and education entries on SmartRecruiters oneclick applications, including dates and current status. Commit City, Office location, and exact or custom history suggestions, and replace semicolons with commas in experience descriptions. Fill phone country code and email confirmation on the same form.
+- Fill and save missing experience and education entries on SmartRecruiters oneclick applications, including dates and current status. Commit City, Office location, and exact or custom history suggestions, and replace semicolons with commas in experience descriptions. Fill phone country code and email confirmation, and attach the selected PDF in the required Resume section while leaving the resume parser untouched.
 - Preserve meaningful punctuation in autofill choices such as `C++`, `C#` and `.NET`. Workday school lookups still recognize punctuation variants of the same campus.
 - Match Workday skill suffixes only when they are known descriptors or verified abbreviations and aliases. End searches when there are no results or the option count settles. Allow one automatic retry if the first attempt never started a search.
 - Fill a generic Workday degree level only when a complete list offers a single match at that level. Match named degrees that include a field of study.

@@ -7,7 +7,7 @@ import { openChrome } from '../scripts/chrome-cdp.mjs';
 import { percentile } from '../src/stats.js';
 import { usStatus } from '../src/domain.js';
 import { CATALOG } from '../src/catalog.js';
-import { fakeProfile,fixtureUrls,groupedWorkdaySources,smartRecruitersHistoryHtml,smartRecruitersOneClickHtml } from './fixtures/ats-autofill.mjs';
+import { fakeProfile,fakeResume,fixtureUrls,groupedWorkdaySources,smartRecruitersHistoryHtml,smartRecruitersOneClickHtml } from './fixtures/ats-autofill.mjs';
 import { workdayFromMonthYear, workdayValidationForm } from './fixtures/workday-experience.mjs';
 import { mountWorkdaySourcePrompt,workdaySourcePrompts } from './fixtures/workday-source.mjs';
 import { nationwideRoles, nationwideScreening, nationwideSms, screeningEmployer, screeningLabels, verifiedScreeningLabels, veteranLabel, veteranOptions } from './fixtures/workday-screening.mjs';
@@ -589,12 +589,28 @@ test('SmartRecruiters saved application forms fill and save every missing histor
       {school:'Fixture University',degree:'Bachelor of Science',field:'Computer Science',start:'2014-09',end:'2018-05'},
       {school:'Sample Institute',degree:'Master of Science',field:'Statistics',start:'2024-08',current:true}]};
     await rpc(dashboard,'settings:update',{config:{...defaultConfig,profile}});
+    await dashboard.evaluate(({name,data,mime})=>new Promise((resolve,reject)=>{
+      const open=indexedDB.open('meshjob');
+      open.onerror=()=>reject(open.error);
+      open.onsuccess=()=>{
+        const db=open.result,tx=db.transaction('materials','readwrite');
+        const bytes=Uint8Array.from(atob(data),character=>character.charCodeAt(0));
+        tx.objectStore('materials').put({id:'sr-fixture-resume',type:'resume',name,revision:1,blob:new Blob([bytes],{type:mime})});
+        tx.oncomplete=()=>{db.close();resolve();};
+        tx.onerror=()=>reject(tx.error);
+      };
+    }),fakeResume);
     const panel=await context.newPage();
     await panel.goto('chrome-extension://'+id+'/panel.html');
     const page=await context.newPage(), address=fixtureUrls.smartrecruiters;
     await page.route(address,route=>route.fulfill({contentType:'text/html',body:smartRecruitersHistoryHtml}));
     await page.goto(address);
     await page.bringToFront();
+    const targetId=await tabId(dashboard,address);
+    const resumeFields=async()=>(await rpc(dashboard,'form:inspect',{tabId:targetId})).fields.filter(row=>row.type==='file')
+      .map(({label,required,filled})=>({label,required,filled}));
+    assert.deepEqual(await resumeFields(),[{label:'Resume',required:true,filled:false}]);
+    await panel.getByLabel('Resume',{exact:true}).selectOption('sr-fixture-resume');
     const autofill=panel.getByRole('button',{name:'Autofill',exact:true});
     await autofill.click();
     const saved=await until(()=>page.evaluate(()=>{
@@ -616,6 +632,10 @@ test('SmartRecruiters saved application forms fill and save every missing histor
         contact:{city:'chicago-il',country:'US',confirm:fakeProfile.email}});
       assert.equal(await page.locator('oc-experience-edit-form,oc-education-edit-form').count(),0);
       assert.equal(await page.locator('ul[data-test="validation-summary"] > li').count(),0);
+      assert.deepEqual(await page.locator('[data-test="resume-upload"] .c-spl-file-list li').allTextContents(),[fakeResume.name]);
+      assert.equal(await page.locator('[data-test="resume-upload"] input').evaluate(node=>node.files.length),0);
+      assert.equal(await page.locator('[data-test="apply-with-resume-container"] input').evaluate(node=>node.files.length),0);
+      assert.deepEqual(await resumeFields(),[{label:'Resume',required:true,filled:true}]);
     };
     await verify();
     await autofill.click();

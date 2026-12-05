@@ -196,6 +196,22 @@ function mountSmartRecruitersHistory() {
     return ()=>selected;
   };
   const personal=document.querySelector('form');
+  for(const dropzone of personal.querySelectorAll('spl-dropzone')) {
+    const parser=dropzone.hasAttribute('hidefilelist');
+    const id='spl-dropzone-file-input-'+(parser?2:1);
+    const shadow=render(dropzone,`<div><label for="${id}">Choose a file or drop it here</label>
+      <input type="file" id="${id}" accept="${parser?'.doc, .pdf':'.doc, .docx, .pdf'}" hidden></div>
+      ${parser?'':'10MB size limit<ul class="c-spl-file-list"></ul>'}`);
+    if(parser) continue;
+    const input=shadow.getElementById(id);
+    input.addEventListener('change',()=>{
+      const list=shadow.querySelector('.c-spl-file-list');
+      list.replaceChildren();
+      for(const file of input.files) append(list,'li').textContent=file.name;
+      input.value='';
+    });
+  }
+  const resume=()=>personal.querySelector('[data-test="resume-upload"]').shadowRoot.querySelector('.c-spl-file-list li')?.textContent;
   const cities=[['Chicago, Colorado, United States'],['Chicago, Illinois, United States','disabled-chicago-il',true],
     ['Chicago, Illinois, United States','chicago-il']];
   const city=autocomplete(personal,'location-autocomplete','City',{options:cities,required:true});
@@ -266,7 +282,7 @@ function mountSmartRecruitersHistory() {
           [!values.description.includes(';'),'This field cannot contain following characters: ;']]:
           [[values.school,'Please provide institution']];
         if(!check([[city(),'City is required'],[country.getAttribute('value')==='US','Select the US country code'],
-          [email()&&email()===confirm(),'Confirm your email'],...required,
+          [email()&&email()===confirm(),'Confirm your email'],[resume(),'Please attach your resume to complete this application'],...required,
           [!experience||values.start,'From is required'],[!experience||values.current||values.end,'To is required']])) return;
         setTimeout(()=>{card(entry,values);state.saved[kind].push(values);},45);
       });
@@ -279,12 +295,18 @@ function mountSmartRecruitersHistory() {
   }
 }
 export const smartRecruitersHistoryHtml=`<!doctype html><h1>Engineer</h1>
-  <style>oc-experience,oc-education,oc-experience-entry,oc-education-entry,oc-button,
+  <style>oc-apply-with-resume,oc-resume-upload,spl-dropzone,oc-experience,oc-education,oc-experience-entry,oc-education-entry,oc-button,
     oc-experience-edit-form,oc-education-edit-form,spl-autocomplete,spl-select-option{display:block}
     [role="gridcell"]{margin:3px}</style>
-  <form><label>Email <input type="email" id="email" required></label>
+  <form><oc-apply-with-resume><spl-form-field>
+    <spl-dropzone data-test="apply-with-resume-container" hidefilelist label=""></spl-dropzone>
+    </spl-form-field></oc-apply-with-resume>
+    <label>Email <input type="email" id="email" required></label>
     <label>Confirm your email <input type="email" id="confirm-email-input" required></label>
     <oc-experience></oc-experience><oc-education></oc-education>
+    <oc-resume-upload><spl-typography-title data-test="section-title">Resume *</spl-typography-title><spl-form-field>
+      <spl-dropzone data-test="resume-upload" label="" browselabel="" enablefiledeletions></spl-dropzone>
+    </spl-form-field></oc-resume-upload>
     <ul data-test="validation-summary"></ul><button type="submit">Submit application</button>
   </form><script>(${mountSmartRecruitersHistory})();</script>`;
 

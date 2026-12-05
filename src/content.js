@@ -157,6 +157,9 @@ import { attachmentResult } from './attachment-result.js';
     return null;
   }
   const smartAutocomplete=node=>smartOneClick()&&composedClosest(node,'spl-autocomplete');
+  const smartResumeDropzone=node=>smartOneClick()&&composedClosest(node,'spl-dropzone[data-test="resume-upload"]');
+  const smartResumeFiles=dropzone=>[...dropzone?.shadowRoot?.querySelectorAll('ul.c-spl-file-list li')??[]]
+    .filter(visible).map(textOf).filter(Boolean);
   const smartPhoneSelect=node=>{
     // The country select sits in the phone field's shadow root, so a descendant selector cannot match it.
     const select=composedClosest(node,'spl-select');
@@ -378,6 +381,12 @@ import { attachmentResult } from './attachment-result.js';
 
   const workdayDateError = date=>workdayValidation(date).invalid;
   function nativeLabel(node) {
+    const smartResume=node.type==='file'&&smartResumeDropzone(node);
+    if(smartResume) {
+      const section=composedClosest(smartResume,'oc-resume-upload');
+      const title=textOf(section?.querySelector('[data-test="section-title"]'));
+      if(title) return title;
+    }
     // Workday dates are Month and Year boxes under one label ("From"): "From Month", "From Year".
     const part=/^dateSection(Month|Day|Year)-input$/.exec(node.getAttribute('data-automation-id')??'')?.[1];
     const dateTitle=part&&textOf(node.closest('[data-automation-id^="formField-"],fieldset')?.querySelector('label,legend'));
@@ -573,7 +582,8 @@ import { attachmentResult } from './attachment-result.js';
       const greenhouse=providerOf()==='greenhouse'&&greenhouseResumeSection(node);
       if(greenhouse) return greenhouseResumeAttached(greenhouse);
       const section=providerOf()==='oracle'&&node.closest(ORACLE_UPLOAD);
-      return !!node.files?.length||(section?oracleAttachment(section):providerOf()==='workday'&&uploaded(uploadSection(node)?.box));
+      return !!node.files?.length||(section?oracleAttachment(section):providerOf()==='workday'&&uploaded(uploadSection(node)?.box))||
+        providerOf()==='smartrecruiters'&&smartResumeFiles(smartResumeDropzone(node)).length>0;
     }
     if (node.isContentEditable) return !!trim(node.textContent);
     if (type==='combobox'&&!existingCombobox(node)) return !!comboValue(node);
@@ -604,7 +614,7 @@ import { attachmentResult } from './attachment-result.js';
       }
     }
     for (const node of controls) {
-      if(smartOneClick()&&composedClosest(node,smartHistoryEditors+',spl-dropdown-search')) continue;
+      if(smartOneClick()&&composedClosest(node,smartHistoryEditors+',spl-dropdown-search,spl-dropzone[data-test="apply-with-resume-container"]')) continue;
       if(oracle&&node.type==='file'&&node.closest(ORACLE_IMPORT)) continue;
       // Account and language selectors remain mounted while the Workday form loads or fails.
       if(workday&&node.matches(LIST_BUTTON)&&node.closest('header,nav,[role=banner],[role=navigation],[data-automation-id="header"]')) continue;
@@ -790,7 +800,13 @@ import { attachmentResult } from './attachment-result.js';
     }
     if(!errors.length&&node.isConnected&&(node.getAttribute('aria-invalid')==='true'||node.validity?.customError))
       errors.push(node.validationMessage||'The page did not accept the attachment.');
-    return attachmentResult(name,{selected:node.isConnected?node.files?.[0]?.name:undefined,indicators,errors});
+    const selected=node.isConnected?node.files?.[0]?.name:undefined;
+    const smartResume=smartResumeDropzone(node);
+    if(smartResume) {
+      indicators.push(...smartResumeFiles(smartResume));
+      if(selected===name) indicators.push(name);
+    }
+    return attachmentResult(name,{selected,indicators,errors});
   }
   // At submit: what the user typed by hand and which files were attached, for tracking and answer reuse.
   function submissionSnapshot() {
@@ -2677,7 +2693,8 @@ import { attachmentResult } from './attachment-result.js';
       return [fieldId(node),nativeLabel(node),node.required,components.map(node=>[node.matches(COMPONENT_REQUIRED),node.matches(COMPONENT_DISABLED)]),
       node.matches(':disabled,[aria-disabled=true],[readonly]'),node.checked,node.getAttribute('aria-checked'),node.getAttribute('aria-pressed'),
       workday&&node.matches(WORKDAY_LIST)?trim(node.textContent):reactMultiSelect(node)?reactMultiValues(node):
-        trim(reactSelectValue(node)?.textContent)||(node.value?true:!!node.files?.length),
+        trim(reactSelectValue(node)?.textContent)||(node.value?true:!!node.files?.length)||
+        smartOneClick()&&node.type==='file'&&smartResumeFiles(smartResumeDropzone(node)).join('\n'),
       node.isContentEditable&&!!trim(node.textContent),
       node.type,node.getAttribute('aria-required'),node.getAttribute('autocomplete'),
       node.tagName==='SELECT'&&optionsOf(node,'select').slice(0,180),workday&&workdayValidation(date??node).invalid];
