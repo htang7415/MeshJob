@@ -514,6 +514,10 @@ const handlers={
     if(!app) throw new Error('Prepare this application first.');
     await formContext(message,app);
     const data={revision:message.revision,url:message.page,plan:message.plan,tracePrompts:message.tracePrompts===true};
+    if(message.smartHistory===true&&!message.documentId&&smartApplicationKey(message.page)) {
+      const {experience,education}=(await settings()).profile;
+      data.history={experience,education};
+    }
     let result;
     if(message.documentId) {
       const {embedded,challenge}=await sendForm(message.tabId,'embedded',{url:message.page});

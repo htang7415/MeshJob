@@ -103,6 +103,299 @@ export const smartRecruitersOneClickHtml=`<!doctype html><h1>Engineer</h1>
       root.querySelector('spl-input[label]').attachShadow({mode:'open'}).innerHTML='<input id="email" type="email">';
     };
   </script>`;
+function mountSmartRecruitersHistory() {
+  const render=(host,html)=>Object.assign(host.attachShadow({mode:'open'}),{innerHTML:html});
+  const append=(root,tag,attrs={})=>{
+    const node=document.createElement(tag);
+    for(const [key,value] of Object.entries(attrs)) node.setAttribute(key,value);
+    root.append(node);
+    return node;
+  };
+  let nextId=0;
+  const summary=document.querySelector('[data-test="validation-summary"]');
+  const check=checks=>{
+    summary.replaceChildren(...checks.filter(([valid])=>!valid).map(([,message])=>{
+      const item=document.createElement('li');
+      item.textContent=message;
+      return item;
+    }));
+    return !summary.children.length;
+  };
+  const autocomplete=(root,test,label,{options=[],custom=false,required=false}={})=>{
+    const host=append(root,'spl-autocomplete',{'data-test':test,label});
+    if(custom) host.setAttribute('allowcustomvalues','');
+    const id='fixture-menu-'+(++nextId);
+    const shadow=render(host,'<spl-input></spl-input><div slot="menu" id="'+id+'" role="listbox" hidden></div>');
+    const list=shadow.getElementById(id);
+    const input=render(shadow.querySelector('spl-input'),'<input role="combobox" aria-controls="'+id+'" aria-autocomplete="'+
+      (custom?'both':'list')+'" aria-label="'+label+'" aria-required="'+required+'">').querySelector('input');
+    let timer;
+    input.addEventListener('input',()=>{
+      clearTimeout(timer);
+      host.removeAttribute('value');
+      list.hidden=true;
+      const typed=input.value.trim();
+      const query=typed.toLowerCase().replace(/\s+/g,' ');
+      timer=setTimeout(()=>{
+        list.replaceChildren();
+        const matches=options.filter(([name])=>query&&name.toLowerCase().replace(/\s+/g,' ').startsWith(query));
+        if(custom&&typed) matches.unshift([typed,'#spl-custom-option']);
+        for(const [name,value=name,disabled=false] of matches) {
+          const option=append(list,'spl-select-option',{value});
+          append(option,'spl-truncate').textContent=name;
+          if(value==='#spl-custom-option') append(option,'div',{class:'c-spl-autocomplete-default-option'}).textContent=name;
+          const item=render(option,'<spl-dropdown-item><slot></slot></spl-dropdown-item>').firstElementChild;
+          const target=render(item,'<div class="c-spl-dropdown-item" role="option" aria-disabled="'+disabled+
+            '" aria-selected="false"><slot></slot></div>').firstElementChild;
+          target.addEventListener('click',()=>{
+            if(disabled) return;
+            input.value=name;
+            host.setAttribute('value',value==='#spl-custom-option'?typed:value);
+            list.hidden=true;
+          });
+        }
+        list.hidden=!list.children.length;
+      },35);
+    });
+    input.addEventListener('blur',()=>{
+      clearTimeout(timer);
+      list.hidden=true;
+    });
+    return ()=>host.getAttribute('value')??'';
+  };
+  const button=(root,test,label,action)=>{
+    const wrap=append(root,'oc-button',{'data-test':test});
+    const host=append(wrap,'spl-button',{'aria-label':label});
+    render(host,'<button type="button">'+label+'</button>').firstElementChild.addEventListener('click',action);
+    return wrap;
+  };
+  const date=(form,test,label)=>{
+    const wrap=append(form,'oc-datepicker',{'data-test':test});
+    const field=append(wrap,'spl-date-field',{type:'month-year'});
+    const picker=render(field,'<spl-date-picker allowinput></spl-date-picker>').firstElementChild;
+    const shadow=render(picker,`<input data-input aria-controls="calendar" aria-label="${label}">
+      <div role="dialog" id="calendar" hidden><input class="cur-year" type="number" aria-label="Year" value="2025">
+      <span class="flatpickr-prev-month" role="button" aria-label="Previous year">‹</span>
+      <span class="flatpickr-next-month" role="button" aria-label="Next year">›</span><div role="grid"></div></div>`);
+    const input=shadow.querySelector('[data-input]');
+    const calendar=shadow.getElementById('calendar'), year=calendar.querySelector('input');
+    const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    let selected='';
+    input.addEventListener('click',()=>{calendar.hidden=false;});
+    input.addEventListener('blur',()=>{input.value=selected;});
+    calendar.querySelector('.flatpickr-prev-month').addEventListener('click',()=>year.stepDown());
+    calendar.querySelector('.flatpickr-next-month').addEventListener('click',()=>year.stepUp());
+    for(const [index,month] of months.entries()) {
+      const cell=append(calendar.querySelector('[role="grid"]'),'span',{role:'gridcell'});
+      cell.textContent=month;
+      cell.addEventListener('click',()=>{
+        input.value=selected=year.value+'-'+String(index+1).padStart(2,'0');
+        calendar.hidden=true;
+      });
+    }
+    return ()=>selected;
+  };
+  const personal=document.querySelector('form');
+  for(const dropzone of personal.querySelectorAll('spl-dropzone')) {
+    const parser=dropzone.hasAttribute('hidefilelist');
+    const id='spl-dropzone-file-input-'+(parser?2:1);
+    const shadow=render(dropzone,`<div><label for="${id}">Choose a file or drop it here</label>
+      <input type="file" id="${id}" accept="${parser?'.doc, .pdf':'.doc, .docx, .pdf'}" hidden></div>
+      ${parser?'':'10MB size limit<ul class="c-spl-file-list"></ul>'}`);
+    if(parser) continue;
+    const input=shadow.getElementById(id);
+    input.addEventListener('change',()=>{
+      const list=shadow.querySelector('.c-spl-file-list');
+      list.replaceChildren();
+      for(const file of input.files) append(list,'li').textContent=file.name;
+      input.value='';
+    });
+  }
+  const resume=()=>personal.querySelector('[data-test="resume-upload"]').shadowRoot.querySelector('.c-spl-file-list li')?.textContent;
+  const cities=[['Chicago, Colorado, United States'],['Chicago, Illinois, United States','disabled-chicago-il',true],
+    ['Chicago, Illinois, United States','chicago-il']];
+  const city=autocomplete(personal,'location-autocomplete','City',{options:cities,required:true});
+  const phone=append(personal,'spl-phone-field');
+  const country=render(phone,'<spl-select value="CA"></spl-select>').firstElementChild;
+  const phoneRoot=render(country,`<button type="button" role="combobox" aria-label="Country code"
+    aria-controls="phone-menu" aria-expanded="false"></button><div id="phone-menu" role="listbox" hidden>
+    <slot></slot></div>`);
+  const trigger=phoneRoot.querySelector('button'), menu=phoneRoot.getElementById('phone-menu');
+  trigger.addEventListener('click',()=>{menu.hidden=false;trigger.setAttribute('aria-expanded','true');});
+  for(const [code,label] of [['CA','Canada'],['US','United States']]) {
+    const option=append(country,'spl-select-option',{value:code,label});
+    option.textContent=label+' + 1';
+    const item=render(option,'<spl-dropdown-item><slot></slot></spl-dropdown-item>').firstElementChild;
+    render(item,'<div role="option"><slot></slot></div>').firstElementChild.addEventListener('click',()=>{
+      country.setAttribute('value',code);
+      menu.hidden=true;
+      trigger.setAttribute('aria-expanded','false');
+    });
+  }
+  const email=()=>document.querySelector('#email').value;
+  const confirm=()=>document.querySelector('#confirm-email-input').value;
+  const state=window.smartHistoryFixture={added:{experience:0,education:0},saved:{experience:[],education:[]},cancelled:0,submissions:0,
+    contact:()=>({city:city(),country:country.getAttribute('value'),confirm:confirm()})};
+  personal.addEventListener('submit',event=>{event.preventDefault();state.submissions++;});
+  for(const kind of ['experience','education']) {
+    const section=document.querySelector('oc-'+kind);
+    const experience=kind==='experience';
+    const card=(entry,values)=>{
+      entry.replaceChildren();
+      for(const key of experience?['title','employer']:['school']) {
+        append(entry,'spl-typography-body').textContent=values[key];
+      }
+    };
+    const imported=experience?{title:'Imported Engineer',employer:'Imported Studio'}:{school:'Imported College'};
+    card(append(section,'oc-'+kind+'-entry'),imported);
+    state.saved[kind].push(imported);
+    const open=()=>{
+      if(section.querySelector('oc-'+kind+'-edit-form')) throw new Error('Another editor is already open.');
+      const entry=append(section,'oc-'+kind+'-entry');
+      const form=append(entry,'oc-'+kind+'-edit-form');
+      const combo=(test,label,options=[],custom=true)=>autocomplete(form,test,label,{options,custom,required:custom});
+      const field=(test,label,host,tag='input')=>{
+        const wrapper=append(form,'div',{'data-test':kind+'-'+test});
+        const node=render(append(wrapper,host),tag==='textarea'?'<textarea></textarea>':'<input>').firstElementChild;
+        node.setAttribute('aria-label',label);
+        return ()=>node.value;
+      };
+      const fields=experience?{
+        title:combo('job-title-autocomplete','Title',[['TEST  ENGINEER','TEST ENGINEER']]),
+        employer:combo('company-autocomplete','Company',[['Fixture Engineering']]),
+        location:combo('location-autocomplete','Office location',cities,false),
+        description:field('description','Description','spl-textarea','textarea')
+      }:{
+        school:combo('institution-autocomplete','Institution',[['Fixture University']]),
+        field:field('major','Major','spl-input'),
+        degree:field('degree','Degree','spl-input')
+      };
+      const current=append(form,'oc-checkbox',{'data-test':kind+'-current'});
+      const checkbox=render(append(current,'spl-checkbox'),'<input type="checkbox" id="" aria-labelledby="-label">').firstElementChild;
+      fields.start=date(form,kind+'-date-from','From');
+      fields.end=date(form,kind+'-date-to','To');
+      fields.current=()=>checkbox.checked;
+      button(form,kind+'-cancel','Cancel adding '+kind+' entry',()=>{state.cancelled++;entry.remove();});
+      button(form,kind+'-save','Save '+kind+' entry',()=>{
+        const values=Object.fromEntries(Object.entries(fields).map(([key,read])=>[key,read()]));
+        const required=experience?[[values.title,'Title is required'],[values.employer,'Company is required'],
+          [!values.description.includes(';'),'This field cannot contain following characters: ;']]:
+          [[values.school,'Please provide institution']];
+        if(!check([[city(),'City is required'],[country.getAttribute('value')==='US','Select the US country code'],
+          [email()&&email()===confirm(),'Confirm your email'],[resume(),'Please attach your resume to complete this application'],...required,
+          [!experience||values.start,'From is required'],[!experience||values.current||values.end,'To is required']])) return;
+        setTimeout(()=>{card(entry,values);state.saved[kind].push(values);},45);
+      });
+    };
+    button(section,'add-'+kind,'Add '+kind+' entry',()=>{
+      state.added[kind]++;
+      setTimeout(open,45);
+    });
+    if(experience) open();
+  }
+}
+export const smartRecruitersHistoryHtml=`<!doctype html><h1>Engineer</h1>
+  <style>oc-apply-with-resume,oc-resume-upload,spl-dropzone,oc-experience,oc-education,oc-experience-entry,oc-education-entry,oc-button,
+    oc-experience-edit-form,oc-education-edit-form,spl-autocomplete,spl-select-option{display:block}
+    [role="gridcell"]{margin:3px}</style>
+  <form><oc-apply-with-resume><spl-form-field>
+    <spl-dropzone data-test="apply-with-resume-container" hidefilelist label=""></spl-dropzone>
+    </spl-form-field></oc-apply-with-resume>
+    <label>Email <input type="email" id="email" required></label>
+    <label>Confirm your email <input type="email" id="confirm-email-input" required></label>
+    <oc-experience></oc-experience><oc-education></oc-education>
+    <oc-resume-upload><spl-typography-title data-test="section-title">Resume *</spl-typography-title><spl-form-field>
+      <spl-dropzone data-test="resume-upload" label="" browselabel="" enablefiledeletions></spl-dropzone>
+    </spl-form-field></oc-resume-upload>
+    <ul data-test="validation-summary"></ul><button type="submit">Submit application</button>
+  </form><script>(${mountSmartRecruitersHistory})();</script>`;
+
+export const smartRecruitersScreeningLabels={
+  authorization:'Are you legally authorized to work in the location of this job?',
+  sponsorship:'Will you now or in the future require employer sponsorship?',
+  age:'Are you 18 years of age or older?',
+  related:'Are you related to a current Fixture Engineering employee?',
+  noncompete:'Are you currently bound by a non-compete agreement?',
+  conflict:'Are you an owner, investor, or affiliated with a company doing business with Fixture Engineering?',
+  hispanic:'Are you Hispanic or Latino?',
+  veteran:'Are you a protected veteran?',
+  disability:'Do you have a disability?',
+  referral:'If you were referred, who referred you?',
+  consent:'You declare that you have read and understand the privacy notice of Fixture Engineering.'
+};
+export const smartRecruitersScreeningHtml=`<!doctype html><h1>Engineer</h1>
+  <style>spl-radio-group,spl-radio,spl-input,spl-checkbox,spl-autocomplete,spl-select-option{display:block}</style>
+  <oc-screening-questions><h2>Preliminary questions</h2><oc-screening-questions-form><spl-form id="question-form-1">
+    ${Object.entries(smartRecruitersScreeningLabels).slice(0,-2).map(([key,label])=>{
+      const options=key==='disability'?['Yes, I have a disability, or have had one in the past.',
+        'No, I do not have a disability and have not had one in the past.','I do not want to answer.']:
+        key==='veteran'?['Yes','No','Prefer not to answer']:['Yes','No'];
+      const slot=key==='related'?'label':'label-content';
+      const attribute=key==='noncompete'?` label="${label}"`:'';
+      const slotted=attribute?'':`<span slot="${slot}">${label}</span>`;
+      return `<spl-radio-group id="${key}" required value=""${attribute}>${slotted}
+        ${options.map((option,index)=>`<spl-radio role="radio" label="${option}" value="${[1,0,9][index]}" aria-checked="false"
+          tabindex="${index?-1:0}">${option}</spl-radio>`).join('')}</spl-radio-group>`;
+    }).join('')}
+    <spl-input data-spl-field id="question_referral" maxlength="200"><span slot="label-content">${smartRecruitersScreeningLabels.referral}</span></spl-input>
+    <spl-form-field label="Gender, Race and Ethnicity"></spl-form-field>
+    <spl-autocomplete data-test="question-eeo-gender-select" aria-label="Select Gender" placeholder="Gender" required minquerylength="0"></spl-autocomplete>
+    <spl-autocomplete data-test="question-eeo-ethnicity-select" aria-label="Select Race/Ethnicity" placeholder="Race/Ethnicity" required minquerylength="0"></spl-autocomplete>
+  </spl-form></oc-screening-questions-form></oc-screening-questions>
+  <oc-consent><spl-checkbox data-test="consent-box" id="spl-form-element_51" required>
+    <span slot="label-content">${smartRecruitersScreeningLabels.consent}</span>
+  </spl-checkbox></oc-consent>
+  <oc-button data-test="footer-submit"><button type="button">Submit application</button></oc-button>
+  <script>
+    window.submitClicks=0;
+    document.querySelector('[data-test="footer-submit"]').onclick=()=>window.submitClicks++;
+    const mount=(host,html)=>Object.assign(host.attachShadow({mode:'open'}),{innerHTML:html});
+    const label=(host,id=host.id+'-label')=>'<label slot="label" id="'+id+'" for="'+host.id+'">'+
+      '<spl-typography-label><slot name="label-content"></slot></spl-typography-label></label>';
+    for(const group of document.querySelectorAll('spl-radio-group')) {
+      const id=group.id==='authorization'?'authorization-title':group.id+'-label';
+      mount(group,(group.id==='related'?'<slot name="label"></slot>':label(group,id))+
+        '<fieldset role="radiogroup" aria-labelledby="'+id+'" aria-required="true"><slot></slot></fieldset>');
+      const radios=[...group.querySelectorAll('spl-radio')];
+      for(const radio of radios) radio.addEventListener('click',()=>setTimeout(()=>{
+        radios.forEach(option=>option.setAttribute('aria-checked',String(option===radio)));
+        group.setAttribute('value',radio.getAttribute('value'));
+      },40));
+    }
+    for(const host of document.querySelectorAll('#question_referral,[data-test="consent-box"]')) {
+      const checkbox=host.matches('spl-checkbox');
+      const root=mount(host,label(host)+'<input id="'+host.id+'" '+(checkbox?
+        'type="checkbox" aria-labelledby="'+host.id+'-label" required':'maxlength="200"')+'>');
+      mount(root.querySelector('spl-typography-label'),'<span><slot></slot></span>');
+    }
+    for(const host of document.querySelectorAll('spl-autocomplete')) {
+      const race=host.dataset.test.includes('ethnicity');
+      const entries=race?[[1,'American Indian or Alaska Native'],[2,'Asian'],[0,'Black or African American'],
+        [3,'Hispanic or Latino'],[7,'Native Hawaiian or Other Pacific Islander'],[5,'Two or More Races'],[6,'Prefer not to answer']]:
+        [[0,'Male'],[1,'Female'],[2,'Prefer not to answer']];
+      const root=mount(host,'<spl-input></spl-input><div slot="menu" id="suggestions" role="listbox" hidden></div>');
+      const input=mount(root.firstElementChild,'<input role="combobox" aria-controls="suggestions" placeholder="'+host.getAttribute('placeholder')+'">').firstElementChild;
+      const list=root.getElementById('suggestions');
+      const show=()=>{list.hidden=false;};
+      if(race) input.addEventListener('focus',show);
+      input.addEventListener('input',()=>{
+        for(const option of list.children) option.hidden=!option.textContent.toLowerCase().startsWith(input.value.toLowerCase());
+        show();
+      });
+      for(const [value,name] of entries) {
+        const option=document.createElement('spl-select-option');
+        option.setAttribute('value',value);
+        option.textContent=name;
+        list.append(option);
+        option.onclick=()=>{
+          host.setAttribute('value',value);
+          input.value=name;
+          list.hidden=true;
+        };
+      }
+    }
+  </script>`;
+
 export const fakeResume={name:'test-applicant.pdf',mime:'application/pdf',data:(()=>{
   const stream='BT /F1 12 Tf 12 100 Td (Test Applicant) Tj ET';
   const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Count 1 /Kids [3 0 R] >>',
