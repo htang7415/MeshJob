@@ -11,7 +11,7 @@ export const workdayMatcherCases={
   masterOptions:[['BS','MS','PhD'],['B.S.','M.S.','Ph.D.'],["Master's Degree (or equivalent)"],['Master (M.S.)']],
   school:{value:'University of Wisconsin-Madison',
     queries:['University of Wisconsin-Madison','University of Wisconsin Madison','Wisconsin Madison'],
-    match:'University of Wisconsin–Madison',ambiguous:['University of Wisconsin–Madison','University of Wisconsin, Madison']}
+    match:'University of Wisconsin–Madison',ambiguous:['University of Wisconsin–Madison School of Medicine','University of Wisconsin–Madison Extension']}
 };
 
 export const fixtureUrls={

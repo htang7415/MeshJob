@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {autoFillFieldKey,canAutoFillField,recordAutoFillPass} from '../src/autofill-attempts.js';
-import {DEGREE_NAMES,pickWorkdayDegree,pickWorkdaySkill,sameWorkdaySkill,skillNames,workdaySkillQueries} from '../src/form-rules.js';
+import {DEGREE_NAMES,pickOption,pickWorkdayDegree,pickWorkdaySkill,sameWorkdaySkill,skillNames,workdaySkillQueries} from '../src/form-rules.js';
 import {workdayMatcherCases} from './fixtures/ats-autofill.mjs';
 
 const {skills,pluralSkills,distinctSkills,masterOptions}=workdayMatcherCases;
@@ -89,4 +89,14 @@ test('P7: the Workday skills picker gets one search pass per step',()=>{
   assert.deepEqual(available(attempts,retryAt-1),[]);
   assert.deepEqual(available(attempts,retryAt),[text]);
   assert.deepEqual(available(new Map(),retryAt),fields);
+});
+
+test('P6: a school listed several times with the same text is one choice; different schools still abstain',()=>{
+  // Workday's own tenant search for "Wisconsin Madison" (live, Dec 2026).
+  const listed=['The University of Wisconsin - Madison','The University of Wisconsin Madison','The University of Wisconsin-Madison',
+    'Univeristy of Wisconsin Madison','UNIVERISTY OF WISCONSIN – MADISON','University Of Wisconsin-Madison','University if Wisconsin - Madison',
+    'University of Wisconsin - Madison','University of Wisconsin, Madison','UNIVERSITY OF MADISON-WISCONSIN','University of Wisconsin - Madison'];
+  assert.equal(pickOption(listed,'University of Wisconsin-Madison'),5);
+  assert.equal(pickOption(listed.slice(0,2),'University of Wisconsin-Madison'),0);
+  assert.equal(pickOption(['University of Wisconsin-Madison','University of Wisconsin-Milwaukee'],'University of Wisconsin'),-1);
 });

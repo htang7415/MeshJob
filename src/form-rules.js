@@ -1640,7 +1640,9 @@ export function pickOption(options,value) {
     .replace(/\s*(?:Region specific:\s*)?\(United States(?: of America)?\)\s*$/i,''))),key);
   const want=variants(value);
   const exact=labels.flatMap((label,i)=>want.has(label)?[i]:[]);
-  if(exact.length) return unique(exact);
+  // A catalog can list one name several times ("University of Wisconsin - Madison", "…, Madison"); identical text is one choice.
+  const same=indexes=>indexes.length&&new Set(indexes.map(i=>labels[i])).size===1?indexes[0]:-1;
+  if(exact.length) return same(exact);
   if(['yes','no'].includes(key)) {
     const found=unique(labels.flatMap((label,i)=>label.startsWith(key+' ')?[i]:[]));
     if(found>=0) return found;
@@ -1648,7 +1650,7 @@ export function pickOption(options,value) {
   // "White (Not Hispanic or Latino)" does not name Hispanic or Latino.
   const named=options.map(option=>normalized(String(option).replace(/\(not [^)]*\)/gi,' ')));
   const contained=named.flatMap((label,i)=>[...want].some(item=>item.length>=3&&words(label).includes(words(item)))?[i]:[]);
-  if(contained.length) return unique(contained);
+  if(contained.length) return same(contained);
   for(const [answer,statement] of STATEMENTS) if(answer.test(key)) {
     const found=unique(labels.flatMap((label,i)=>statement.test(label)?[i]:[]));
     if(found>=0) return found;
