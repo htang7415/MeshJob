@@ -5,7 +5,7 @@ import { join,resolve } from 'node:path';
 import { chromium } from 'playwright-core';
 import { openChrome } from '../scripts/chrome-cdp.mjs';
 import { percentile } from '../src/stats.js';
-import { usStatus } from '../src/domain.js';
+import { AMAZON_PORTAL_HOST, usStatus } from '../src/domain.js';
 import { CATALOG } from '../src/catalog.js';
 import { fakeProfile,fakeResume,fixtureUrls,groupedWorkdaySources,smartRecruitersHistoryHtml,smartRecruitersOneClickHtml,
   smartRecruitersScreeningHtml,smartRecruitersScreeningLabels,workableHistoryHtml } from './fixtures/ats-autofill.mjs';
@@ -1557,7 +1557,9 @@ test('fresh production build runs with only job-site host grants and no credenti
     const grantedHosts=new Set((permissions.origins??[]).filter(origin=>!origin.startsWith('chrome-extension://'))
       .map(origin=>origin.replace(/^(https:\/\/[^/]+)\/.*$/,'$1/*')));
     const bundledHosts=new Set([...ATS_ORIGINS,...LIST_ORIGINS,...PUBLIC_CAREER_INDEXES.map(row=>row.origin+'/*'),
-      ...ORACLE_BOARD_ORIGINS,...JIBE_BOARD_ORIGINS,...ATLASSIAN_BOARD_ORIGINS,...OFFICIAL_FEED_ORIGINS,...BUNDLED_LEAD_ORIGINS]);
+      ...ORACLE_BOARD_ORIGINS,...JIBE_BOARD_ORIGINS,...ATLASSIAN_BOARD_ORIGINS,...OFFICIAL_FEED_ORIGINS,...BUNDLED_LEAD_ORIGINS,
+      // Amazon's applicant portal, only for its submit success page.
+      'https://'+AMAZON_PORTAL_HOST+'/*']);
     assert.deepEqual([...grantedHosts].sort(),[...bundledHosts].sort(),JSON.stringify(permissions));
     await dashboard.getByRole('searchbox',{name:'Search roles or companies'}).waitFor();
     assert.equal(await dashboard.getByRole('button',{name:'Set up discovery'}).count(),0);
