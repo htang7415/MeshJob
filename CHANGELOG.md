@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- A confirmation email that names a different Job ID or requisition no longer marks a same-title Discover job Applied.
+- Workday skills: options with a kind-of-thing descriptor such as `PyTorch (Deep Learning Framework)` or `Pandas (Python Package)` match again, and `LLM` picks `LLM (LLMs)` over `Large Language Models (LLMs)`.
+- The fresh-build e2e test no longer fails when a live board posts a job with the fixture's title.
+
 ## 0.0.3
 
 - Track applications submitted on employers' own application systems (Amazon, Google, Apple and others): a confirmation email naming one Discover job by its ID or full title and company marks it Applied in Tracker, and Amazon's portal success page does too.

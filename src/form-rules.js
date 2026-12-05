@@ -1760,7 +1760,9 @@ function skillComparisonNames(value) {
   const suffix=trim(skillSuffix.exec(text)?.[1]).toLowerCase();
   if(!suffix) return [canonicalSkill(text)];
   const base=skillBase(text), name=canonicalSkill(base), alias=canonicalSkill(suffix);
-  if(/^(?:programming language|language|software|framework|library|machine learning library|database|tool|platform|cloud)$/.test(suffix)||
+  // A descriptor naming what kind of thing the skill is ("Deep Learning Framework", "Python Package") is not part of its
+  // name; a level or area ("Beginner", "Development") is.
+  if(/^(?:[\p{L}\p{N}.+#-]+ ){0,3}(?:language|software|framework|library|package|database|tool|platform|cloud|system|service|engine|toolkit|sdk)$/u.test(suffix)||
     alias===name) return [name];
   const initials=(base.match(/[\p{L}\p{N}]+/gu)??[]).map(word=>word[0]).join('').toLowerCase();
   if(initials.length<2||suffix!==initials&&suffix!==initials+'s') return [canonicalSkill(text)];
@@ -1776,7 +1778,10 @@ export function pickWorkdaySkill(labels,skill) {
   const exact=labels.flatMap((label,index)=>skillName(label)===skillName(skill)?[index]:[]);
   if(exact.length) return exact.length===1?exact[0]:-1;
   const matches=labels.flatMap((label,index)=>sameWorkdaySkill(skill,label)?[index]:[]);
-  return matches.length===1?matches[0]:-1;
+  if(matches.length===1) return matches[0];
+  // Several labels for one skill ("LLM (LLMs)", "Large Language Models (LLMs)"): the one named exactly as saved.
+  const named=matches.filter(index=>skillName(skillBase(labels[index]))===skillName(skill));
+  return named.length===1?named[0]:-1;
 }
 export function workdaySkillQueries(skill) {
   const base=skillBase(skill);
