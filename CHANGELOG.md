@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.0.2
 
 - Recognize Workday skill names with parenthetical abbreviations or descriptions, preserve spelling in searches, and search the skills picker once per automatic step fill.
 - Match Workday degree abbreviations and unique degree levels, and try up to three search terms for a saved school.
