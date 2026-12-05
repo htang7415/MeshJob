@@ -7,7 +7,11 @@ export const workdayMatcherCases={
     ['PyTorch','PyTorch (Machine Learning Library)']
   ],
   pluralSkills:['Kubernetes','Jenkins','Rails','Statistics','Analytics','Microservices','Graphics'],
-  distinctSkills:[['LLM','LLM Evaluation'],['Swift','SwiftUI']],
+  distinctSkills:[
+    ['LLM','LLM Evaluation'],['Swift','SwiftUI'],['Machine Learning','Maximum Likelihood (ML)'],
+    ['Machine Learning','TensorFlow (ML)'],['AWS','Amazon S3 (AWS)'],['SQL','PostgreSQL (SQL)'],
+    ['C','Objective-C (C)'],['Salesforce (Administration)','Salesforce (Development)'],['Excel','Excel (Beginner)']
+  ],
   masterOptions:[['BS','MS','PhD'],['B.S.','M.S.','Ph.D.'],["Master's Degree (or equivalent)"],['Master (M.S.)']],
   school:{value:'University of Wisconsin-Madison',
     queries:['University of Wisconsin-Madison','University of Wisconsin Madison','Wisconsin Madison'],

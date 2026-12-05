@@ -21,7 +21,9 @@ test('P1: Workday skill aliases match parenthetical labels and preserve ambiguit
       }
     }
   }
-  for(const [skill,label] of [...skills,['ML','Custom Catalog Name (ML)'],['C','Custom Catalog Name (C)']]) {
+  for(const [skill,label] of [...skills,
+    ['QA','Quality Assurance (qa)'],['QA','Quality Assurance (QAs)'],['DAGs','Directed Acyclic Graph (DAGs)']
+  ]) {
     assert.equal(sameWorkdaySkill(skill,label),true,skill);
     assert.equal(pickWorkdaySkill([label],skill),0,skill);
     assert.equal(pickWorkdaySkill([label,label],skill),-1,skill);
@@ -30,6 +32,9 @@ test('P1: Workday skill aliases match parenthetical labels and preserve ambiguit
     assert.equal(sameWorkdaySkill(skill,label),false,skill);
     assert.equal(pickWorkdaySkill([label],skill),-1,skill);
   }
+  assert.equal(pickWorkdaySkill(['Amazon Web Services (AWS)','Amazon S3 (AWS)'],'AWS'),0);
+  assert.equal(pickWorkdaySkill(['Excel (Beginner)','Microsoft Excel (Advanced)'],'Excel'),-1);
+  assert.equal(pickWorkdaySkill(['Salesforce (Administration)','Salesforce (Development)'],'Salesforce (Development)'),1);
 });
 
 test('P2: Workday skill queries are unique regardless of input casing',()=>{
@@ -91,12 +96,45 @@ test('P7: the Workday skills picker gets one search pass per step',()=>{
   assert.deepEqual(available(new Map(),retryAt),fields);
 });
 
+test('Workday degrees recognize a named degree with a field of study',()=>{
+  assert.equal(pickWorkdayDegree(['BS','MS','PhD'],'Master of Science in Computer Science',false,false),1);
+  assert.equal(pickWorkdayDegree(['MS','MA','MBA'],'Master'),-1);
+  // An existing education row shows one saved value, not a partial list: "MS" is the profile's "Master".
+  assert.equal(pickWorkdayDegree(['MS'],'Master',false),0);
+  assert.equal(pickWorkdayDegree(['MS'],'Master',false,false),-1);
+});
+
+test('Workday allows one automatic skills retry only after a confirmed no-search attempt',()=>{
+  const row={id:'skills',label:'Skills',type:'skill-picker'};
+  const key=autoFillFieldKey(row), considered=new Map([[row.id,key]]);
+  const attempts=new Map();
+  const failed={id:row.id,state:'failed',searched:false};
+  assert.equal(canAutoFillField(row,attempts,0),true);
+  const retryAt=recordAutoFillPass(attempts,considered,[failed],0);
+  assert.equal(canAutoFillField(row,attempts,retryAt-1),false);
+  assert.equal(canAutoFillField(row,attempts,retryAt),true);
+  assert.equal(recordAutoFillPass(attempts,considered,[failed],retryAt),null);
+  assert.equal(canAutoFillField(row,attempts,1000),false);
+
+  attempts.clear();
+  assert.equal(recordAutoFillPass(attempts,considered,[{...failed,searched:true}],0),null);
+  assert.equal(canAutoFillField(row,attempts,1000),false);
+});
+
 test('P6: a school listed several times with the same text is one choice; different schools still abstain',()=>{
-  // Workday's own tenant search for "Wisconsin Madison" (live, Dec 2026).
-  const listed=['The University of Wisconsin - Madison','The University of Wisconsin Madison','The University of Wisconsin-Madison',
-    'Univeristy of Wisconsin Madison','UNIVERISTY OF WISCONSIN – MADISON','University Of Wisconsin-Madison','University if Wisconsin - Madison',
-    'University of Wisconsin - Madison','University of Wisconsin, Madison','UNIVERSITY OF MADISON-WISCONSIN','University of Wisconsin - Madison'];
-  assert.equal(pickOption(listed,'University of Wisconsin-Madison'),5);
-  assert.equal(pickOption(listed.slice(0,2),'University of Wisconsin-Madison'),0);
+  const school='University of Wisconsin - Madison';
+  assert.equal(pickOption([school,school,school.toUpperCase().replaceAll(' ','  ')],school),0);
   assert.equal(pickOption(['University of Wisconsin-Madison','University of Wisconsin-Milwaukee'],'University of Wisconsin'),-1);
+});
+
+test('Generic options prefer exact punctuation and collapse only identical raw labels',()=>{
+  for(const [labels,value,index] of [
+    [['C','C++','C#'],'C++',1],[['C++','C#'],'C#',1],[['C','C++','C#'],'C#',2],
+    [['.NET','NET'],'.NET',0],[['F#','F'],'F#',0],
+    [['Springfield, Illinois','Springfield, Missouri'],'Springfield',-1],
+    [['Springfield, St. Louis','Springfield, St Louis'],'Springfield',-1],
+    [['Springfield, St. Louis','Springfield, St Louis'],'Springfield, St Louis',1],
+    [['Springfield, Illinois','Springfield, Illinois'],'Springfield',0],
+    [['Mobile','Cell'],'Mobile',-1]
+  ]) assert.equal(pickOption(labels,value),index,value);
 });

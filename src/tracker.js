@@ -181,7 +181,7 @@ function workdayRequisition(posting) {
   const [provider,tenant,,id]=posting.split(':');
   if(provider!=='workday'||!tenant||!id) return '';
   const base=/^(.*\d{3,})-\d{1,2}$/.exec(id)?.[1];
-  return 'workday-req:'+tenant+':'+(base&&!/-\d{4}$/.test(base)?base:id).toLowerCase();
+  return 'workday-req:'+tenant+':'+(base&&!/(?:^|\D)(?:19|20)\d{2}$/.test(base)?base:id).toLowerCase();
 }
 function workdayTitleHash(title) {
   // FNV-1a keeps the synchronous Tracker index keyed by the normalized title.
@@ -218,6 +218,7 @@ function trackingDescription(row) {
     // A boardless Greenhouse embed carries the posting ID, but omits the board.
     if(posting.startsWith('greenhouse:')) keys.push('posting:greenhouse-post:'+posting.split(':').at(-1));
   }
+  const legacyKeys=[];
   if(title&&(requisitions.size||legacyRequisitions.size)) {
     const titleHash=workdayTitleHash(title);
     // Recompute from full IDs when available. Older aliases may have lost a year-based suffix.
@@ -226,10 +227,17 @@ function trackingDescription(row) {
       addTrackingIndex(byFamily,'workday',key);
       keys.push('posting:'+key);
     }
+    // A saved alias can still link a job to an application that has no full ID.
+    for(const base of legacyRequisitions) {
+      const key=base+':'+titleHash;
+      legacyKeys.push(key);
+      keys.push('posting:'+key);
+    }
   }
   const company=normalized(row.company);
   const req=normalized(row.requisition||platform?.id||(row.applyUrl&&platformPosting(row.applyUrl)?.id)||(row.url?postingIdentity(row.url)?.externalId:undefined));
-  return {row,title,titleKey:company&&title?company+'|'+title:'',keys:new Set(keys),byFamily,req,reqKey:company&&req?company+'|'+req:''};
+  return {row,title,titleKey:company&&title?company+'|'+title:'',keys:new Set(keys),byFamily,legacyKeys,
+    legacyWorkdayOnly:!requisitions.size&&legacyKeys.length>0,req,reqKey:company&&req?company+'|'+req:''};
 }
 
 // Only callers holding immutable table snapshots should share descriptions across reads.
@@ -238,7 +246,8 @@ export function trackedJobs(jobs, apps, descriptions) {
   if(!apps.length) return tracked;
   const compatible=(job,app)=>[...job.byFamily].every(([type,keys])=>{
     const other=app.byFamily.get(type);
-    return !other || keys.some(key=>other.includes(key)&&(!key.startsWith('workday-req:')||job.title===app.title));
+    return !other || keys.some(key=>other.includes(key)&&(!key.startsWith('workday-req:')||job.title===app.title))||
+      type==='workday'&&app.legacyWorkdayOnly&&job.title===app.title&&job.legacyKeys.some(key=>other.includes(key));
   });
   for(const app of apps) {
     if(app.jobId) tracked.set(app.jobId,app);

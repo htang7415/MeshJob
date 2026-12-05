@@ -7,6 +7,7 @@ import { DomUtils,parseDocument } from 'htmlparser2';
 import { blockWorkdayRequest,guardWorkdayForm,isWorkdayApplication,workdayBodyHint,workdayNavigation } from '../scripts/live-autofill-policy.mjs';
 import { assertFixtureContact,expectedRow,reportFields,seed } from '../scripts/autofill-harness.mjs';
 import { normalized,workdayPageCompany } from '../src/domain.js';
+import * as formRules from '../src/form-rules.js';
 import { agreeOption,applicationAttestation,cleanLabel,consentField,createFillPlan,fieldQuestion,learnedAnswerTarget,pickAttestationOption,pickBinaryOption,pickOption,pickPhoneCountry,pickRaceOption,pickVeteranOption,pickWorkdayDegree,pickWorkdaySkill,pickWorkdayStudy,radioOptionLabel,sameWorkdaySkill,workdayPhoneParts,workdaySchoolField,workdaySchoolQueries,workdaySkillQueries,workdaySourceOptions } from '../src/form-rules.js';
 import { clientRead,fakeAnswers,fakeProfile,fakeResume,groupedWorkdaySources,signedInWorkdayInformation,workdayMatcherCases } from './fixtures/ats-autofill.mjs';
 import { applicationDestination,blockFlowRequest,flowGuard,flowPage,flowProvider,flowScheduler,runFlowTabs,workdayFlowBudget,workdayFlowInterceptor,workdayRunExhausted } from '../scripts/session-flow.mjs';
@@ -567,11 +568,18 @@ test('Workday school prompts try at most three searches and require a unique mat
     constructor(textContent) {this.textContent=textContent;}
     querySelector() {return null;}
   }
-  for(const results of [[[match]], [[],[match]], [[],[],[match]], [[],[],ambiguous]]) {
+  // Captured Workday school results include punctuation variants of the same campus.
+  const listed=['The University of Wisconsin - Madison','The University of Wisconsin Madison','The University of Wisconsin-Madison',
+    'Univeristy of Wisconsin Madison','UNIVERISTY OF WISCONSIN – MADISON','University Of Wisconsin-Madison','University if Wisconsin - Madison',
+    'University of Wisconsin - Madison','University of Wisconsin, Madison','UNIVERSITY OF MADISON-WISCONSIN','University of Wisconsin - Madison'];
+  for(const [results,expected] of [
+    [[[match]],match],[[[],[match]],match],[[[],[],[match]],match],[[[],[],ambiguous],null],
+    [[listed],listed[5]],[[listed.slice(0,2)],listed[0]]
+  ]) {
     const widget={}, search={value:''}, searched=[], selected=[];
     let options=[], cleaned;
     const fillPrompt=contentFunction('async function fillPrompt(', '// JazzHR keeps its file box',{
-      Element:Option,normalized,pickOption,workdaySchoolField,workdaySchoolQueries,WORKDAY_OPTION_LABEL:'',
+      ...formRules,Element:Option,normalized,WORKDAY_OPTION_LABEL:'',
       workdayPrompt:()=>widget,workdayStudyField:()=>false,workdayDegreeField:()=>false,fieldKey:()=>null,
       workdayPromptTrace:()=>()=>{},promptSelected:()=>[],promptSelections:()=>selected,
       openWorkdaySearch:async()=>search,workdaySearchInput:()=>search,workdayPopup:()=>widget,
@@ -585,9 +593,9 @@ test('Workday school prompts try at most three searches and require a unique mat
       closeWorkdaySearch:(input,widget,query)=>{cleaned=query;}
     });
     const fill=fillPrompt(search,{label:'School or University'},{value},()=>true);
-    if(results.at(-1).length===1) {
+    if(expected) {
       assert.equal((await fill)(),true);
-      assert.deepEqual(selected,[match]);
+      assert.deepEqual(selected,[expected]);
     } else {
       await assert.rejects(fill,/No option matches/);
       assert.deepEqual(selected,[]);
@@ -597,16 +605,71 @@ test('Workday school prompts try at most three searches and require a unique mat
   }
 });
 
+test('Workday degree prompts abstain from a generic level until the option list is known complete',async()=>{
+  for(const [size,value,expected] of [
+    [null,'Master',null],['3','Master',null],['1','Master','MS'],[null,'Master of Science in Computer Science','MS']
+  ]) {
+    class Option {
+      textContent='MS';
+      querySelector() {return null;}
+      getAttribute(name) {return name==='aria-setsize'?size:null;}
+    }
+    const input={value:''}, option=new Option(), selected=[];
+    const popup={querySelectorAll:()=>[option]};
+    const workdayOptions=()=>[option];
+    const fillPrompt=contentFunction('async function fillPrompt(', '// JazzHR keeps its file box',{
+      ...formRules,Element:Option,normalized,WORKDAY_OPTION_LABEL:'',
+      workdayPrompt:()=>popup,workdaySchoolField:()=>false,workdayStudyField:()=>false,workdayDegreeField:()=>true,
+      workdayPromptTrace:()=>()=>{},promptSelected:()=>[],promptSelections:()=>selected,
+      openWorkdaySearch:async()=>input,workdaySearchInput:()=>input,workdayPopup:()=>popup,
+      workdayOptions,workdayOptionLabel:item=>item.textContent,
+      workdayDegreeListComplete:contentFunction('function workdayDegreeListComplete(', 'function workdaySearchInput(',{workdayOptions}),
+      searchWorkday:async()=>true,waitingFor:async read=>read(),
+      safeClick:item=>{selected.push(item.textContent);return true;},closeWorkdaySearch:()=>{}
+    });
+    const fill=fillPrompt(input,{}, {value},()=>true);
+    if(expected) {
+      assert.equal((await fill)(),true);
+      assert.deepEqual(selected,[expected]);
+    } else {
+      await assert.rejects(fill,/No option matches/);
+      assert.deepEqual(selected,[]);
+    }
+  }
+});
+
+test('Workday degree listboxes require a positive size before choosing a generic level',async()=>{
+  for(const size of [null,'0','2','1']) {
+    let popup={contains:()=>false};
+    const button={tagName:'BUTTON',matches:()=>true,getAttribute:()=>null};
+    const option={textContent:'MS',getAttribute:name=>name==='aria-setsize'?size:null,querySelector:()=>null};
+    const workdayOptions=list=>list?[option]:[];
+    const setField=contentFunction('async function setField(', 'function getStep(',{
+      ...formRules,HTMLInputElement:class {},WORKDAY_LIST:'button',workdayLists:'[role="listbox"]',
+      doc:{querySelectorAll:()=>[]},normalized,visible:Boolean,existingCombobox:()=>true,
+      workdayDegreeField:()=>true,providerOf:()=> 'workday',reactSelectControl:()=>false,
+      liveControl:node=>node,workdayButtonPopup:()=>popup,openWorkdayButton:async()=>true,
+      workdayOptions,workdayOptionLabel:item=>item.textContent,WORKDAY_OPTION_LABEL:'',
+      workdayDegreeListComplete:contentFunction('function workdayDegreeListComplete(', 'function workdaySearchInput(',{workdayOptions}),
+      waitingFor:async read=>read(),
+      safeClick:item=>{button.textContent=item.textContent;popup=null;return true;}
+    });
+    const fill=setField(button,{type:'combobox',workday:true},{value:'Master'},()=>true);
+    if(size==='1') assert.equal((await fill)(),true);
+    else await assert.rejects(fill,/No exact accessible option/);
+  }
+});
+
 test('Workday skills search each distinct alias once and report unmatched skills once',async()=>{
   class Option {
     constructor(textContent) {this.textContent=textContent;}
     querySelectorAll() {return [];}
     querySelector() {return null;}
   }
-  const widget={}, input={value:''}, searched=[], selected=[];
+  const widget={getAttribute:()=>null,textContent:''}, input={value:'',getAttribute:()=>null}, searched=[], selected=[];
   let available=[];
   const fillSkills=contentFunction('async function fillSkills(', 'function workdayPromptTrace(',{
-    Element:Option,WORKDAY_OPTION_LABEL:'',sameWorkdaySkill,pickWorkdaySkill,workdaySkillQueries,
+    Element:Option,WORKDAY_OPTION_LABEL:'',sameWorkdaySkill,pickWorkdaySkill,workdaySkillQueries,performance,
     skillPicker:()=>widget,selectedSkills:()=>selected,workdayPromptTrace:()=>()=>{},workdayPopup:()=>widget,
     workdayOptions:()=>available,workdayOptionLabel:option=>option.textContent,
     openWorkdaySearch:async()=>input,workdaySearchInput:()=>input,closeWorkdaySearch:()=>{input.value='';},
@@ -622,6 +685,34 @@ test('Workday skills search each distinct alias once and report unmatched skills
     {message:'Selected 1 of 2 skills. No confirmed match: LLM.'});
   assert.deepEqual(searched,['LLM','Large Language Model','K8s']);
   assert.deepEqual(selected,[workdayMatcherCases.skills[1][1]]);
+});
+
+test('Workday unmatched skill searches finish in under one second once results settle',async()=>{
+  for(const [label,elapsed] of [['No Items.',0],['No results found',0],['Unrelated skill',300]]) {
+    const widget={textContent:label,getAttribute:()=>null};
+    const input={value:'',getAttribute:()=>null};
+    const attempt={searched:false};
+    const options=elapsed?[{textContent:label}]:[];
+    let now=0;
+    const fillSkills=contentFunction('async function fillSkills(', 'function workdayPromptTrace(',{
+      Element:class {},sameWorkdaySkill,pickWorkdaySkill,workdaySkillQueries,performance:{now:()=>now},
+      skillPicker:()=>widget,selectedSkills:()=>[],workdayPromptTrace:()=>()=>{},workdayPopup:()=>widget,
+      workdayOptions:()=>options,workdayOptionLabel:option=>option.textContent,
+      openWorkdaySearch:async()=>input,workdaySearchInput:()=>input,closeWorkdaySearch:()=>{input.value='';},
+      searchWorkday:async(input,query,active,current,ready,delay,onSearch)=>{onSearch();input.value=query;return true;},
+      waitingFor:async(read,limit,poll=limit)=>{
+        let result=read();
+        for(const deadline=now+limit;!result&&now<deadline;) {
+          now=Math.min(now+poll,deadline);
+          result=read();
+        }
+        return result;
+      }
+    });
+    await assert.rejects(fillSkills(input,['Fixture skill'],()=>true,undefined,attempt),/No confirmed match: Fixture skill/);
+    assert.ok(now>=elapsed&&now<1000,`${label} took ${now} ms`);
+    assert.equal(attempt.searched,true);
+  }
 });
 
 test('Adobe questionnaire buttons keep the legend as their label after selection',()=>{
