@@ -1,4 +1,4 @@
-import { LIST_LEAD_EMPLOYERS, officialEmployerMatches } from './official-postings.js';
+import { LIST_LEAD_EMPLOYERS, officialEmployerMatches, officialPostingOrigins } from './official-postings.js';
 import { JOBRIGHT_LIST } from './jobright.js';
 import { detectSource } from './source-identity.js';
 
@@ -15,3 +15,9 @@ export const unverifiedListJob = job => !job.official && hasListLead(job);
 
 export const SUPPLEMENTAL_EMPLOYERS=['IBM','Microsoft','Meta','Oracle','Uber','Apple','Bloomberg','Cursor','Google','Amazon','ByteDance',...LIST_LEAD_EMPLOYERS];
 export const supplementalEmployer = company=>SUPPLEMENTAL_EMPLOYERS.find(name=>officialEmployerMatches({company:name},company));
+// Employers whose leads are trusted only on their known official hosts. A list-lead employer without known hosts is
+// resolved like any other employer: Claude finds and reads its official posting.
+export const routedEmployer = company=>{
+  const name=supplementalEmployer(company);
+  return name&&officialPostingOrigins(name).length?name:undefined;
+};

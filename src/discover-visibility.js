@@ -1,13 +1,13 @@
-import { supplementalEmployer, unverifiedListJob } from './list-lead.js';
+import { routedEmployer, unverifiedListJob } from './list-lead.js';
 import { freshness, matchesJobQuery, normalized, postingCalendarDay, preferenceDecision, usStatus, validDate, workdayRelativePostingDate } from './domain.js';
-import { jobrightPosting } from './jobright.js';
+import { jobrightMatchKey, jobrightPosting } from './jobright.js';
 import { listLeadEmployer } from './official-postings.js';
 
 export const DISCOVER_SCREENING_MS=2*3_600_000;
 
 // 'checking' counts otherwise matching official jobs awaiting country evidence.
 export function discoverVisibility(job, preferences, {
-  at, screening, tracked, rowFacts, matchesQuery, eligible, targeted='', query='', name='', listCompany, companyQuery, companySources
+  at, screening, tracked, rowFacts, matchesQuery, eligible, targeted='', query='', name='', listCompany, companyQuery, companySources, resolvedLeads
 }) {
   const isTargeted=job.id===targeted;
   if(tracked?.has(job.id)||!isTargeted&&(!job.active||job.hidden)) return 'hidden';
@@ -19,6 +19,8 @@ export function discoverVisibility(job, preferences, {
   const {employer,listLead,excluded}=facts?(facts.posting??=discoverPostingFacts(job)):discoverPostingFacts(job);
   if(excluded) return 'hidden';
   if(isTargeted) return 'visible';
+  // A Jobright lead whose official posting is stored is shown only as that official job.
+  if(listLead&&resolvedLeads&&jobrightPosting(job.url)&&resolvedLeads.has(jobrightMatchKey(job))) return 'hidden';
   if(job.pendingRead&&!listLead) return 'hidden';
 
   const datedLead=listLead&&validDate(job.listedAt);
@@ -43,7 +45,7 @@ function discoverPostingFacts(job) {
   const employer=listLeadEmployer(job.company);
   const unverified=unverifiedListJob(job);
   const listLead=employer&&unverified;
-  return {employer,listLead,excluded:!listLead&&(jobrightPosting(job.url)||unverified||!job.official&&supplementalEmployer(job.company))};
+  return {employer,listLead,excluded:!listLead&&(jobrightPosting(job.url)||unverified||!job.official&&routedEmployer(job.company))};
 }
 
 export function sidebarNewJobs(jobs, preferences, tracked, at=Date.now()) {
@@ -64,4 +66,15 @@ export function recentJobDay(job, at=Date.now()) {
   const start=date=>new Date(date.getFullYear(),date.getMonth(),date.getDate()).getTime();
   const days=Math.round((start(new Date(at))-start(new Date(recentJobTime(job,at))))/86_400_000);
   return days<=0?'Today':days===1?'Yesterday':days<7?'Earlier this week':'Earlier';
+}
+
+// Company|title|location keys of stored jobs confirmed on an official page, for hiding the Jobright lead they resolve.
+export function resolvedLeadKeys(jobs) {
+  const keys=new Set();
+  for(const job of jobs) {
+    if(!job.active||jobrightPosting(job.url)||!(job.official||job.verifiedBy)) continue;
+    const key=jobrightMatchKey(job);
+    if(key) keys.add(key);
+  }
+  return keys;
 }

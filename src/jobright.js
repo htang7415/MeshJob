@@ -1,4 +1,5 @@
 import { httpUrl, normalized, trim } from './domain.js';
+import { listLeadEmployer } from './official-postings.js';
 
 export const JOBRIGHT_REPOSITORY = 'jobright-ai/2026-Software-Engineer-New-Grad';
 export const JOBRIGHT_LIST = 'https://github.com/'+JOBRIGHT_REPOSITORY+'/blob/master/README.md';
@@ -49,11 +50,20 @@ export function jobrightRows(data, now = new Date()) {
   return rows;
 }
 
+// Lists and employer pages name one employer differently ("Wayfair" and "Wayfair LLC"): compare by the employer.
+const employerKey=name=>{
+  const label=normalized(name);
+  return label==='anysphere'?'cursor':normalized(listLeadEmployer(label)??label);
+};
 export function jobrightMatchKey(job) {
-  const label=normalized(job.company);
-  const company=label==='anysphere'?'cursor':label;
+  const company=employerKey(job.company);
   const title=normalized(job.title);
   const location=normalized(job.location).replace(/ (?:united states|usa)$/,'');
   return company&&title&&location ? [company,title,location].join('|') : '';
 }
+// A key stored by an earlier version may name the employer another way.
+export const sameJobrightJob=(stored,key)=>{
+  const [company,...rest]=String(stored).split('|');
+  return [employerKey(company),...rest].join('|')===key;
+};
 

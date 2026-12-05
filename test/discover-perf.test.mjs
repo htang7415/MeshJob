@@ -5,9 +5,10 @@ import { computeDiscover } from '../src/discover-results.js';
 import { amazonPosting, canonicalUrl, comeetPosting, freshness, normalized, PREFERENCES, queryPreferences, preferenceDecision, usStatus, validDate } from '../src/domain.js';
 import { recentJobDay, recentJobTime } from '../src/discover-visibility.js';
 import { unverifiedListJob } from '../src/catalog.js';
-import { jobrightPosting } from '../src/jobright.js';
+import { jobrightMatchKey, jobrightPosting } from '../src/jobright.js';
 import { listLeadEmployer, officialPosting } from '../src/official-postings.js';
-import { PRIORITY_EMPLOYERS, supplementalEmployer } from '../src/priority-employers.js';
+import { PRIORITY_EMPLOYERS } from '../src/priority-employers.js';
+import { routedEmployer } from '../src/list-lead.js';
 import { DISCOVERY_EMPLOYERS } from '../src/default-job-boards.js';
 import { applicationJobKey, postingIdentity } from '../src/sources.js';
 
@@ -136,7 +137,7 @@ const DISCOVER_SCREENING_MS=2*3_600_000;
 // Confirmed US jobs now appear without waiting for a queued description.
 // 'checking' counts otherwise matching official jobs awaiting country evidence.
 function referenceVisibility(job, preferences, {
-  at, screening, tracked, targeted='', query='', name='', listCompany, companyQuery, companySources
+  at, screening, tracked, targeted='', query='', name='', listCompany, companyQuery, companySources, resolvedLeads
 }) {
   const isTargeted=job.id===targeted;
   if(tracked?.has(job.id)||!isTargeted&&(!job.active||job.hidden)) return 'hidden';
@@ -147,8 +148,9 @@ function referenceVisibility(job, preferences, {
   const employer=listLeadEmployer(job.company);
   const unverified=unverifiedListJob(job);
   const listLead=employer&&unverified;
-  if(!listLead&&(jobrightPosting(job.url)||unverified||!job.official&&supplementalEmployer(job.company))) return 'hidden';
+  if(!listLead&&(jobrightPosting(job.url)||unverified||!job.official&&routedEmployer(job.company))) return 'hidden';
   if(isTargeted) return 'visible';
+  if(listLead&&jobrightPosting(job.url)&&resolvedLeads.has(jobrightMatchKey(job))) return 'hidden';
   if(job.pendingRead&&!listLead) return 'hidden';
 
   const datedLead=listLead&&validDate(job.listedAt);
@@ -177,7 +179,8 @@ function filteredJobs(data,tracked,{query:input,sort,targeted,now,h1bHint}) {
   const companySources=new Set(name?data.sources.filter(source=>normalized(source.name)===name).map(source=>source.id):[]);
   const companyQuery=!!name&&(knownCompanies.has(name)||companySources.size>0||jobs.some(job=>normalized(job.company)===name));
   const preferences=query?queryPreferences(config.preferences):config.preferences;
-  const context={at:now(),screening:data.screening,tracked,targeted,query,name,listCompany:listLeadEmployer(query),companyQuery,companySources};
+  const context={at:now(),screening:data.screening,tracked,targeted,query,name,listCompany:listLeadEmployer(query),companyQuery,companySources,
+    resolvedLeads:new Set(jobs.filter(job=>job.active&&!jobrightPosting(job.url)&&(job.official||job.verifiedBy)).map(jobrightMatchKey).filter(Boolean))};
   const visible=[];
   let checking=0, nextScreeningExpiry=Infinity;
   for(const job of jobs) {
