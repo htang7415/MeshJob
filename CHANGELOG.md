@@ -1,23 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.0.3
 
-- Treat Jobright, SimplifyJobs and SpeedyApply as sources only: send list leads to the employer's official posting. Each search round asks Claude to find official postings for up to 6 recent Jobright leads (was 3), now including list-lead employers such as Capgemini, Akamai, Two Sigma and Infosys. A found posting is read on the employer site and scored, Apply opens it, and Discover hides the Jobright row it resolves. List rows that already link an employer page at these employers are read for their description and scored. Employer legal names ("Wayfair LLC") match the listed name.
-- Score jobs confirmed only by their own posting page (Google and Amazon career indexes, Microsoft, Netflix and other list or search leads). They used to stay on "Scoring…" because the score queue looked for a job board they do not have; now their stored description is scored within about 10 minutes.
-- Fill and save missing experience and education entries on Workable applications, including masked dates and current roles, without duplicating saved entries. Name the field when Workable fails to keep a value. Attach the selected resume and fill the optional summary from the profile.
-- Fill profile links with parenthetical URL hints and use the combined U.S. sponsorship answer when Workable asks whether a candidate needs work authorization.
-- Update saved Workday relatives and relationship answers when the prompt uses a variant of the hiring employer’s name.
-- Recognize Workday's conflict-of-interest prompt about relatives or significant relationships. Match saved former-employee and relatives answers to the employer named in the question.
-- Restore autofill for combined age-18 and US work authorization questions and screening questions that request details only after a Yes.
-- Match saved race subgroups to broader ATS choices, recognize more screening paraphrases, and clear duplicate answers when a user saves or confirms sponsorship.
-- Reuse verified answers for common screening questions, update existing answers when saving equivalent wording in the same scope, and add an offline Answers audit.
-- Autofill common U.S. work authorization and sponsorship questions, including SmartRecruiters prompts with an extra question mark after a visa example.
-- Fill and save missing experience and education entries on SmartRecruiters oneclick applications, including dates and current status. Commit City, Office location, and exact or custom history suggestions, and replace semicolons with commas in experience descriptions. Fill phone country code and email confirmation, and attach the selected PDF in the required Resume section while leaving the resume parser untouched. Read the full labels on Preliminary questions and use saved answers to select screening, gender, and race or ethnicity options.
-- MeshJob is distributed on GitHub only: remove the Chrome Web Store install and migration steps, the store build (`npm run build:store`), its permission notes and the store-only About text.
-- Preserve meaningful punctuation in autofill choices such as `C++`, `C#` and `.NET`. Workday school lookups still recognize punctuation variants of the same campus.
-- Match Workday skill suffixes only when they are known descriptors or verified abbreviations and aliases. End searches when there are no results or the option count settles. Allow one automatic retry if the first attempt never started a search.
-- Fill a generic Workday degree level only when a complete list offers a single match at that level. Match named degrees that include a field of study.
-- Keep year-based Workday requisitions such as `REQ2024-01` and `REQ2024-02` distinct while preserving matches for applied jobs with older keys.
+- Send Jobright, SimplifyJobs and SpeedyApply list leads to the employer's official posting: Claude looks up postings for up to 6 recent leads per search round, MeshJob reads and scores them, and Discover hides the list row it replaces.
+- Score jobs confirmed only by their own posting page (Google, Amazon, Microsoft, Netflix and other list leads) instead of leaving them on "Scoring…".
+- Autofill SmartRecruiters oneclick and Workable applications end to end: experience and education entries, dates, locations, phone, resume, profile links, and screening, sponsorship, gender and race questions.
+- Match saved answers by meaning across companies and ATSs, update equivalent answers instead of duplicating them, and add an offline Answers audit.
+- Workday: recognize relatives and conflict-of-interest prompts, combined age and work authorization questions, stricter skill and degree matching, and distinct year-based requisitions such as `REQ2024-01`.
+- Keep punctuation that matters in choices such as `C++`, `C#` and `.NET`.
+- MeshJob is distributed on GitHub only; Chrome Web Store steps and the store build are removed.
 
 ## 0.0.2
 
