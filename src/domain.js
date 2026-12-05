@@ -152,6 +152,11 @@ export function publicUrl(value) {
   return url;
 }
 
+export function workableApplication(value) {
+  const url=publicUrl(value);
+  return url?.hostname==='apply.workable.com'&&/^\/[^/]+\/j\/[^/]+\/apply\/?$/i.test(url.pathname);
+}
+
 export function amazonPosting(value) {
   const url=publicUrl(value);
   if(!url || !AMAZON_HOSTS.includes(url.hostname)) return null;

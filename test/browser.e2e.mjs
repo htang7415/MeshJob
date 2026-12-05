@@ -8,7 +8,7 @@ import { percentile } from '../src/stats.js';
 import { usStatus } from '../src/domain.js';
 import { CATALOG } from '../src/catalog.js';
 import { fakeProfile,fakeResume,fixtureUrls,groupedWorkdaySources,smartRecruitersHistoryHtml,smartRecruitersOneClickHtml,
-  smartRecruitersScreeningHtml,smartRecruitersScreeningLabels } from './fixtures/ats-autofill.mjs';
+  smartRecruitersScreeningHtml,smartRecruitersScreeningLabels,workableHistoryHtml } from './fixtures/ats-autofill.mjs';
 import { workdayFromMonthYear, workdayValidationForm } from './fixtures/workday-experience.mjs';
 import { mountWorkdaySourcePrompt,workdaySourcePrompts } from './fixtures/workday-source.mjs';
 import { nationwideRoles, nationwideScreening, nationwideSms, screeningEmployer, screeningLabels, verifiedScreeningLabels, veteranLabel, veteranOptions } from './fixtures/workday-screening.mjs';
@@ -642,6 +642,77 @@ test('SmartRecruiters saved application forms fill and save every missing histor
     await autofill.click();
     await panel.getByText('Nothing new to fill.',{exact:true}).waitFor();
     await verify();
+  } finally {await close();}
+});
+
+test('Workable saves missing history entries without duplicating cards or submitting',async()=>{
+  const {context,dashboard,id,close}=await contextFor(baseDist,'workable-history');
+  try {
+    const profile={...fakeProfile,
+      experience:[...fakeProfile.experience,{title:'Test Engineer',employer:'Imported Studio'}],
+      education:[{school:'Fixture University',degree:'Certificate'},
+        {school:'Fixture University',degree:'Bachelor of Science',field:'Computer Science',start:'2014-09-01',end:'2018-05'},
+        {school:'Sample Institute',degree:'Master of Science',field:'Statistics',start:'2024-08',current:true}]};
+    await rpc(dashboard,'settings:update',{config:{...defaultConfig,profile}});
+    const panel=await context.newPage();
+    await panel.goto('chrome-extension://'+id+'/panel.html');
+    const page=await context.newPage(), address=fixtureUrls.workable;
+    await page.route(address,route=>route.fulfill({contentType:'text/html',body:workableHistoryHtml}));
+    await page.goto(address);
+    await page.bringToFront();
+    const targetId=await tabId(dashboard,address);
+    const inspect=()=>rpc(dashboard,'form:inspect',{tabId:targetId});
+    const initial=await inspect();
+    assert.equal(initial.inlineHistory,true);
+    assert.deepEqual(initial.fields,[]);
+    const autofill=panel.getByRole('button',{name:'Autofill',exact:true});
+    const state=()=>page.evaluate(()=>window.workableHistoryFixture);
+    await autofill.click();
+    await panel.getByText('4 fields filled.',{exact:true}).waitFor();
+    const filled=await state();
+    assert.deepEqual(filled,{
+      saved:{
+        experience:[{title:'Test Engineer',company:'Imported Studio'},
+          {title:'Test Engineer',company:'Fixture Engineering',industry:'',summary:'Testing example systems.',
+            start_date:'03/2020',end_date:'',current:true},
+          {title:'Test Technician',company:'Sample Lab',industry:'',summary:'Reviewed sample data.',
+            start_date:'06/2018',end_date:'02/2020',current:false}],
+        education:[{school:'Fixture University',degree:'Certificate'},
+          {school:'Fixture University',degree:'Bachelor of Science',field_of_study:'Computer Science',start_date:'09/2014',end_date:'05/2018'},
+          {school:'Sample Institute',degree:'Master of Science',field_of_study:'Statistics',start_date:'08/2024',end_date:''}]
+      },
+      added:{experience:2,education:2},cancelled:0,submissions:0,cookieClicks:0,fileChanges:0
+    });
+    assert.equal(await page.locator('[data-ui="summary"]').inputValue(),'');
+    assert.equal(await page.locator('input[type="file"]').evaluate(node=>node.files.length),0);
+    assert.equal(await page.locator('[data-ui="editor"]').count(),0);
+    await autofill.click();
+    await panel.getByText('Nothing new to fill.',{exact:true}).waitFor();
+    assert.deepEqual(await state(),filled);
+
+    const education=page.getByRole('button',{name:'Add Education'});
+    await education.evaluate(node=>node.click());
+    assert.equal(await page.getByRole('button',{name:'Add Experience'}).isDisabled(),true);
+    assert.deepEqual((await inspect()).fields,[]);
+    await page.getByRole('button',{name:'Update',exact:true}).evaluate(node=>node.click());
+    assert.equal(await page.getByRole('alert').textContent(),'school is required.');
+    await page.getByRole('button',{name:'Cancel',exact:true}).evaluate(node=>node.click());
+
+    const ref=await inspect();
+    const {application}=await rpc(dashboard,'form:prepare',{tabId:targetId,inspection:ref,job:ref.job});
+    await rpc(dashboard,'settings:update',{config:{profile:{education:[
+      {school:'Invalid Dates College',start:'2022-01',end:'2021-01'},
+      {school:'Next College',start:'2022-01',end:'2023-01'}
+    ]}}});
+    const result=await rpc(dashboard,'form:fill',{tabId:targetId,page:ref.page,revision:ref.revision,
+      applicationId:application.id,plan:[],inlineHistory:true});
+    assert.deepEqual(result.historyIssues,[{label:'Education · Invalid Dates College',error:'End date must be after start date.'}]);
+    assert.deepEqual(result.results.map(({label,state})=>({label,state})),[{label:'Next College',state:'filled'}]);
+    assert.equal(await page.locator('[data-ui="editor"]').count(),0);
+    const final=await state();
+    assert.equal(final.cancelled,2);
+    assert.equal(final.submissions,0);
+    assert.equal(final.cookieClicks,0);
   } finally {await close();}
 });
 

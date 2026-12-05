@@ -1,6 +1,6 @@
 import { db, guarded, normalizeIntegrationConsent, requireIntegrationConsent, settings, updateSettings } from './db.js';
 import { CATALOG } from './catalog.js';
-import { amazonPosting, ATS_ORIGINS, canonicalUrl, comeetPosting, httpUrl, list, normalized, nowISO, publicUrl, searchTimes, sponsorshipEvidence, uid } from './domain.js';
+import { amazonPosting, ATS_ORIGINS, canonicalUrl, comeetPosting, httpUrl, list, normalized, nowISO, publicUrl, searchTimes, sponsorshipEvidence, uid, workableApplication } from './domain.js';
 import { ANSWER_QUESTION_LIMIT, applicationOnlyAnswer, consentField, criticalField, embeddedApplication, learnedAnswerTarget, pickOption, preferenceQuestion, PROFILE_KEYS, screeningQuestion } from './form-rules.js';
 import { addMail, disconnectMail, getMailToken, gmailHttp, graphHttp, MAIL_PROVIDERS, mailClient, redirectUri } from './mail.js';
 import { portableConfig } from './portability.js';
@@ -514,7 +514,7 @@ const handlers={
     if(!app) throw new Error('Prepare this application first.');
     await formContext(message,app);
     const data={revision:message.revision,url:message.page,plan:message.plan,tracePrompts:message.tracePrompts===true};
-    if(message.smartHistory===true&&!message.documentId&&smartApplicationKey(message.page)) {
+    if(message.inlineHistory===true&&!message.documentId&&(smartApplicationKey(message.page)||workableApplication(message.page))) {
       const {experience,education}=(await settings()).profile;
       data.history={experience,education};
     }

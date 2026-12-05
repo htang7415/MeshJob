@@ -1,4 +1,4 @@
-import { amazonPosting, canonicalUrl, comeetPosting, companyFromLogo, companyFromPageTitle, countryName, distinctValues, httpUrl, JOB_DESCRIPTION_LIMIT, normalized, trim, workdayEmployer, workdayPageCompany, workdayTenant, pageChromeText, siteCompany } from './domain.js';
+import { amazonPosting, canonicalUrl, comeetPosting, companyFromLogo, companyFromPageTitle, countryName, distinctValues, httpUrl, JOB_DESCRIPTION_LIMIT, normalized, trim, workableApplication, workdayEmployer, workdayPageCompany, workdayTenant, pageChromeText, siteCompany } from './domain.js';
 import { ANSWER_QUESTION_LIMIT, agreeOption, applicationAttestation, cleanLabel, consentField, privacyAgreement, criticalField, degreeChoice, degreeSearch, educationField, experienceDateKey, fieldKey, fieldQuestion, embeddedApplication, learnable, notificationPreference, oracleEvaluationConsent, pickAttestationOption, pickBinaryOption, pickDegree, pickLocationOption, pickMessagingOption, pickOption, pickOracleCounty, pickOraclePostal, pickPhoneCountry, pickRaceOption, pickRegionOption, pickSourceOption, pickStartDate, pickVeteranOption, pickWorkdayDegree, pickWorkdaySchool, pickWorkdaySkill, pickWorkdaySourceFallback, pickWorkdayStudy, radioOptionLabel, receiptSignature, RECEIPT_SELECTORS, registrationEmailField, requiredLabel, sameWorkdaySkill, screeningQuestion, todayValue, workdayConsent, workdayDegreeField, workdayLinkKey, workdayPhoneParts, workdaySchoolField, workdaySchoolQueries, workdaySkillQueries, workdayStudyField } from './form-rules.js';
 import { selectWorkdaySource } from './workday-source.js';
 import { fillOwnership, refreshOwnedFill } from './fill-ownership.js';
@@ -151,6 +151,10 @@ import { attachmentResult } from './attachment-result.js';
   const shadowHost=node=>node.getRootNode()?.host;
   const smartOneClick=()=>providerOf()==='smartrecruiters'&&/^\/oneclick-ui\/company\/[^/]+\/publication\/[^/]+/i.test(location.pathname);
   const smartHistoryEditors='oc-experience-edit-form,oc-education-edit-form';
+  const workableHistorySections='form[data-ui="application-form"] :is([data-ui="education"],[data-ui="experience"])';
+  const workableHistoryEditors=workableHistorySections+' [data-ui="editor"]';
+  const workableSections=()=>workableApplication(expectedUrl())?[...doc.querySelectorAll(workableHistorySections)]
+    .filter(section=>visible(section.querySelector('button[data-ui="add-section"]'))):[];
   const smartAutocompleteValue=host=>trim(host?.value)||trim(host?.getAttribute('value'));
   function composedClosest(node,selector) {
     for(let part=node;part;part=shadowHost(part)) {
@@ -623,6 +627,7 @@ import { attachmentResult } from './attachment-result.js';
     const grouped = new Set();
     const workday = providerOf()==='workday';
     const oracle = providerOf()==='oracle';
+    const workableHistory=workableSections().length>0;
     const oracleResume=oracle?oracleResumeInput(doc):null;
     const positions=new Map();
     const resumeAttachments=[];
@@ -636,6 +641,7 @@ import { attachmentResult } from './attachment-result.js';
     }
     for (const node of controls) {
       if(smartOneClick()&&composedClosest(node,smartHistoryEditors+',spl-dropdown-search,spl-dropzone[data-test="apply-with-resume-container"]')) continue;
+      if(workableHistory&&(node.closest(workableHistoryEditors)||node.matches('textarea[data-ui="summary"],input[type="file"]'))) continue;
       if(oracle&&node.type==='file'&&node.closest(ORACLE_IMPORT)) continue;
       // Account and language selectors remain mounted while the Workday form loads or fails.
       if(workday&&node.matches(LIST_BUTTON)&&node.closest('header,nav,[role=banner],[role=navigation],[data-automation-id="header"]')) continue;
@@ -911,14 +917,14 @@ import { attachmentResult } from './attachment-result.js';
     if(complete) dispatch(node);
     else node.dispatchEvent(new Event('input',{bubbles:true,composed:true}));
   }
-  function workdayInput(node,value,data,inputType='insertText') {
+  function textInput(node,value,data,inputType='insertText') {
     if(node.isContentEditable) node.textContent=value;
     else setProperty(node,value,'value');
     node.dispatchEvent(new InputEvent('input',{data,inputType,bubbles:true,composed:true}));
   }
-  function commitWorkdayInput(node) {
+  function commitTextInput(node) {
     node.dispatchEvent(new Event('change',{bubbles:true,composed:true}));
-    // Workday commits text on focusout. When the page lacks window focus (Side Panel, background
+    // React and Workday commit text on focusout. When the page lacks window focus (Side Panel, background
     // window) blur() fires no events, so send them ourselves unless the real blur already did.
     let blurred=false;
     const seen=()=>{blurred=true;};
@@ -937,7 +943,7 @@ import { attachmentResult } from './attachment-result.js';
       if(doc.activeElement!==node) node.focus({preventScroll:true});
       return node;
     };
-    workdayInput(focus(),'',null,'deleteContentBackward');
+    textInput(focus(),'',null,'deleteContentBackward');
     let typed='';
     for(const key of String(value)) {
       const node=focus();
@@ -946,7 +952,7 @@ import { attachmentResult } from './attachment-result.js';
       const insert=new InputEvent('beforeinput',{data:key,inputType:'insertText',bubbles:true,cancelable:true,composed:true});
       if(node.dispatchEvent(insert)) {
         typed+=key;
-        workdayInput(control()??node,typed,key);
+        textInput(control()??node,typed,key);
       }
       (control()??node).dispatchEvent(new KeyboardEvent('keyup',options));
     }
@@ -959,11 +965,11 @@ import { attachmentResult } from './attachment-result.js';
       node.focus({preventScroll:true});
       const live=control();
       if(!live||!active()) throw new Error('The form changed before Workday accepted the value.');
-      workdayInput(live,value,String(value));
+      textInput(live,value,String(value));
     }
     await nextTask();
     const live=control();
-    if(active()&&live) commitWorkdayInput(live);
+    if(active()&&live) commitTextInput(live);
     await nextTask();
   }
   async function withWorkdayCalendar(calendar,selector,active,select) {
@@ -1054,7 +1060,7 @@ import { attachmentResult } from './attachment-result.js';
     const target=writable[0];
     const control=id=>workdayDateSegment(currentDate(),id);
     const commit=()=>{
-      if(active()&&control(target.id)) commitWorkdayInput(currentDate()?.contains(doc.activeElement)?doc.activeElement:control(target.id));
+      if(active()&&control(target.id)) commitTextInput(currentDate()?.contains(doc.activeElement)?doc.activeElement:control(target.id));
     };
     let retried=false;
     verify.retry=async()=>{
@@ -1073,7 +1079,7 @@ import { attachmentResult } from './attachment-result.js';
       for(const {id,value} of writable) {
         const node=control(id);
         if(!active()||!visible(node)||node.readOnly||node.disabled) throw new Error('The form changed before Workday saved the date.');
-        workdayInput(node,value,value);
+        textInput(node,value,value);
       }
       await nextTask();
       commit();
@@ -2199,8 +2205,9 @@ import { attachmentResult } from './attachment-result.js';
     }
     return selected;
   }
+  const historyMonth=value=>/^(\d{4})-(0[1-9]|1[0-2])(?:-\d{2})?$/.exec(value);
   async function fillSmartMonth(node,value,active) {
-    const date=/^(\d{4})-(0[1-9]|1[0-2])(?:-\d{2})?$/.exec(value);
+    const date=historyMonth(value);
     const calendar=node.getRootNode().getElementById(node.getAttribute('aria-controls'));
     const year=calendar?.querySelector('input[aria-label="Year"]');
     if(!date||!year) return false;
@@ -2302,6 +2309,104 @@ import { attachmentResult } from './attachment-result.js';
         } catch(error) {
           if(active()) issues.push({label:label+' · '+record[requiredKey],error:error.message});
           break;
+        }
+      }
+    }
+    return issues;
+  }
+  async function fillWorkableHistory(history,active,results) {
+    const issues=[];
+    for(const kind of ['experience','education']) {
+      const experience=kind==='experience';
+      const label=experience?'Experience':'Education';
+      const required=experience?'title':'school';
+      const section=()=>workableSections().find(node=>node.dataset.ui===kind);
+      const editor=()=>section()?.querySelector('[data-ui="editor"]');
+      const saved=record=>[...section()?.querySelectorAll('button[data-ui="section-actions"]')??[]].some(button=>{
+        if(!visible(button)||normalized(button.getAttribute('aria-label'))!==normalized('Options for '+record[required])) return false;
+        const card=button.closest('[data-ui="group"]');
+        if(!card) return false;
+        const value=key=>normalized(card.querySelector('dd[data-ui="'+key+'"]')?.textContent);
+        return experience?value('company')===normalized(record.employer):!trim(record.degree)||value('degree')===normalized(record.degree);
+      });
+      for(const record of history[kind]??[]) {
+        if(!active()) return issues;
+        const name=trim(record[required]);
+        if(!name) {
+          issues.push({label,error:'Add a '+required+' to this profile entry.'});
+          continue;
+        }
+        if(saved(record)) continue;
+        if(!section()) {
+          issues.push({label,error:'Workable did not show this section.'});
+          break;
+        }
+        if([...doc.querySelectorAll(workableHistoryEditors)].some(visible)) {
+          issues.push({label,error:'Finish the open Workable entry before using Autofill.'});
+          return issues;
+        }
+        let form;
+        try {
+          if(!safeClick(section().querySelector('button[data-ui="add-section"]'))) throw new Error('Could not open the entry editor.');
+          await waitingFor(()=>!active()||visible(editor()),2000);
+          if(!active()) return issues;
+          form=editor();
+          if(!visible(form)) throw new Error('Could not open the entry editor.');
+          const field=id=>form.querySelector('#'+id);
+          const current=field('current');
+          const isCurrent=()=>current?.getAttribute('aria-checked')==='true';
+          if(experience&&record.current&&!isCurrent()&&!safeClick(current))
+            throw new Error('Could not mark the entry as current.');
+          await nextTask();
+          if(!active()) return issues;
+          if(experience&&isCurrent()!==!!record.current) throw new Error('Workable did not retain the current role setting.');
+
+          const values=experience?{title:name,company:trim(record.employer),summary:record.description}:
+            {school:name,field_of_study:trim(record.field),degree:trim(record.degree)};
+          for(const [id,value] of [['start_date',record.start],['end_date',record.current?'':record.end]]) {
+            if(!value) continue;
+            const date=historyMonth(value);
+            if(!date) throw new Error('Enter a valid '+(id==='start_date'?'start':'end')+' month in your profile.');
+            values[id]=date[2]+'/'+date[1];
+          }
+          const entries=Object.entries(values).filter(([,value])=>value);
+          for(const [id,value] of entries) {
+            if(!active()) return issues;
+            const node=field(id);
+            if(!visible(node)||node.disabled||node.readOnly) throw new Error('Workable did not show the '+id.replaceAll('_',' ')+' field.');
+            node.focus({preventScroll:true});
+            if(node.placeholder==='MM/YYYY') {
+              // Send each digit as an input event so the mask can insert the slash.
+              for(let index=0;index<value.length;index++) {
+                if(value[index]!=='/') textInput(node,value.slice(0,index+1),value[index]);
+              }
+            } else setNative(node,value,'value',false);
+            commitTextInput(node);
+            await nextTask();
+          }
+          if(!active()) return issues;
+          if(entries.some(([id,value])=>field(id)?.value!==value)||
+            experience&&isCurrent()!==!!record.current||record.current&&field('end_date')?.value)
+            throw new Error('Workable did not retain an entry field.');
+          if(!safeClick(form.querySelector('button[data-ui="save-section"]'))) throw new Error('Could not save the entry.');
+          const validation=()=>{
+            const alert=[...form.querySelectorAll('[role="alert"],[data-ui="error"],.field-error')].find(node=>visible(node)&&trim(node.textContent));
+            const invalid=form.querySelector('[aria-invalid="true"],input:invalid,textarea:invalid');
+            const detail=invalid?.getAttribute('aria-describedby')?.split(/\s+/).map(id=>doc.getElementById(id)).find(node=>visible(node)&&trim(node.textContent));
+            return trim(alert?.textContent||detail?.textContent||invalid?.validationMessage)||
+              (invalid?'Workable rejected an entry field.':'');
+          };
+          await waitingFor(()=>!active()||!visible(editor())&&saved(record)||validation(),2500);
+          if(!active()) return issues;
+          if(visible(editor())||!saved(record)) throw new Error(validation()||'Workable did not save the entry.');
+          results.push({id:fieldId(form),label:name,state:'filled'});
+        } catch(error) {
+          if(!active()) return issues;
+          issues.push({label:label+' · '+name,error:error.message});
+          if(form?.isConnected&&visible(form)) {
+            safeClick(form.querySelector('button[data-ui="cancel-section"]'));
+            await waitingFor(()=>!active()||!form.isConnected||!visible(form));
+          }
         }
       }
     }
@@ -2473,7 +2578,11 @@ import { attachmentResult } from './attachment-result.js';
         Object.assign(row,{state:'failed',file:undefined,fallback:undefined,sourceFallback:undefined,materialText:false,error:'The page did not retain or accept the value.'});
       }
       const entered=message.tracePrompts&&new Map(plan.map(entry=>[entry.id,entry.file?.name??kept.get(entry.id)?.verify.expected??entry.value]));
-      const historyIssues=smartOneClick()&&message.history&&active()?await fillSmartHistory(message.history,active,results):undefined;
+      let historyIssues;
+      if(message.history&&active()) {
+        if(smartOneClick()) historyIssues=await fillSmartHistory(message.history,active,results);
+        else if(workableApplication(expectedUrl())) historyIssues=await fillWorkableHistory(message.history,active,results);
+      }
       const parsed = scan();
       const checks=entered&&providerOf()==='workday'?parsed.map(row=>{
         const {node,date}=fields.get(row.id);
@@ -2733,7 +2842,7 @@ import { attachmentResult } from './attachment-result.js';
       node.tagName==='SELECT'&&optionsOf(node,'select').slice(0,180),workday&&workdayValidation(date??node).invalid];
     });
     return JSON.stringify([expectedUrl(),doc.title,trim(heading?.textContent),getStep(),blockers(),receipt(),embeddedForm(),
-      !!first('script[type="application/ld+json"],[data-automation-id="jobPostingDescription"]'),controls]);
+      !!first('script[type="application/ld+json"],[data-automation-id="jobPostingDescription"]'),workableSections().length,controls]);
   }
   function scheduleView() {
     if(busy&&providerOf()==='workday'&&getStep()!==inspectedStep) cancelled=true;
@@ -2831,7 +2940,8 @@ import { attachmentResult } from './attachment-result.js';
         if(context!==formContext) {formContext=context;revision=crypto.randomUUID();}
         if(message.watch) lastView=viewStamp();
         return {job:window===window.top?readJob(rows):null,page,revision,fields:rows,step,
-          smartHistory:smartOneClick()&&smartSections().length>0||undefined,...blockers(),intent,receipt:receipt(),embedded:embeddedForm()};
+          inlineHistory:(smartOneClick()?smartSections():workableSections()).length>0||undefined,
+          ...blockers(),intent,receipt:receipt(),embedded:embeddedForm()};
       }
       if (message.type==='form:fill') return fill(message);
       if (message.type==='form:suggestion-options') return suggestionOptions(message);
