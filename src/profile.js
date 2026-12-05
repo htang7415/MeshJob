@@ -579,9 +579,7 @@ const RELEASES_URL='https://github.com/htang7415/MeshJob/releases';
 const LATEST_RELEASE_API='https://api.github.com/repos/htang7415/MeshJob/releases/latest';
 let aboutContent;
 export function about() {
-  const {version,update_url}=chrome.runtime.getManifest();
-  if(update_url) return el('div',{class:'stack'},el('ul',{class:'settings-list'},
-    row('Current version',version),row('Updates','Chrome Web Store updates MeshJob automatically.')));
+  const {version}=chrome.runtime.getManifest();
   const status=el('p',{class:'meta',role:'status'});
   const checkUpdates=button('Check for updates',async()=>{
     if(checkUpdates.disabled) return;

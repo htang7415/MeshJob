@@ -48,15 +48,6 @@ MeshJob 文件夹里只有程序文件。你的职位、Tracker、个人资料�
 
 MeshJob 将数据保存在 Chrome 中，无需 MeshJob 账号，也没有 MeshJob 服务器或使用统计。启用可选集成后，扩展会联系邮件服务商或 Anthropic。[隐私政策](PRIVACY.md)（英文）
 
-## 迁移到 Chrome 网上应用店版本
-
-1. 在旧版 MeshJob 中打开 **Settings → Data → Download backup ZIP**，下载备份。
-2. 从 Chrome 网上应用店安装 MeshJob。<!-- CWS link -->
-3. 在新版 MeshJob 中打开 **Settings → Data → Import backup ZIP**，恢复备份。
-4. 如果使用 Claude，请重新设置 API 密钥。
-5. 如果使用邮件集成，将新版 **Settings → Email** 中显示的重定向 URI 添加到你的 OAuth 客户端。Google 使用 Web 应用客户端的 **Authorized redirect URIs**，Microsoft Entra 使用 **Web** 重定向 URI。然后重新连接邮箱。
-6. 确认数据恢复正常后，再移除旧的解压缩版 MeshJob。
-
 ## 更多
 
 [使用说明](docs/usage.md)（英文） · [集成](docs/integrations.md)（英文） · [开发](docs/development.md)（英文） · [MIT 许可证](LICENSE)
