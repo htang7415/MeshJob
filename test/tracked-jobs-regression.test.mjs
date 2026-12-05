@@ -5,8 +5,8 @@ import { officialPosting } from '../src/official-postings.js';
 import { db, settings } from '../src/db.js';
 import { candidateDetails, saveSnapshot } from '../src/discovery.js';
 import { answerSubmissionPrompt, appendEvent, saveApplication, trackedJobs } from '../src/tracker.js';
-import { discoverVisibility, sidebarNewJobs } from '../src/discover-visibility.js';
-import { JOBRIGHT_LIST } from '../src/jobright.js';
+import { discoverVisibility, resolvedLeadKeys, sidebarNewJobs } from '../src/discover-visibility.js';
+import { JOBRIGHT_LIST, jobrightMatchKey, sameJobrightJob } from '../src/jobright.js';
 import { preferenceDecision } from '../src/domain.js';
 import { detectSource } from '../src/sources.js';
 import { workdayCityPostings } from './fixtures/workday-source.mjs';
@@ -40,6 +40,31 @@ test('Discover | dated Jobright leads must fit the selected posting window', () 
     assert.equal(visibility({...wayfairLead,listedAt:hoursAgo(freshnessHours)},freshnessHours),'visible');
     assert.equal(visibility({...wayfairLead,listedAt:hoursAgo(freshnessHours+1),lastAbsentAt:hoursAgo(2)},freshnessHours),'hidden');
   }
+});
+
+test('Discover | a Jobright lead resolved to its official posting shows only the official job; applied stays out', () => {
+  const lead={...wayfairLead,location:'Boston, MA, United States',listedAt:hoursAgo(3)};
+  const read={id:'wayfair-official',company:'Wayfair LLC',title:'Software Engineer',location:'Boston, MA',active:true,official:false,
+    url:'https://www.wayfair.com/careers/job/software-engineer/123',verifiedBy:'Claude read www.wayfair.com',listedAt:hoursAgo(3),firstSeenAt:hoursAgo(1)};
+  const resolvedLeads=resolvedLeadKeys([lead,read]);
+  assert.equal(visibility(lead,24,{resolvedLeads}),'hidden','"Wayfair LLC" on the employer page is the listed "Wayfair"');
+  assert.equal(visibility(lead,24,{resolvedLeads:resolvedLeadKeys([lead,{...read,company:'Wayfarer'}])}),'visible','another employer resolves nothing');
+  const sameName={...read,company:'Wayfair'};
+  const keys=resolvedLeadKeys([lead,sameName]);
+  assert.equal(visibility(lead,24,{resolvedLeads:keys}),'hidden');
+  assert.equal(visibility(sameName,24,{resolvedLeads:keys}),'visible');
+  assert.equal(visibility(lead,24,{resolvedLeads:resolvedLeadKeys([lead,{...sameName,active:false}])}),'visible','a closed posting resolves nothing');
+  assert.equal(visibility(lead,24,{resolvedLeads:resolvedLeadKeys([lead,{...sameName,title:'Senior Software Engineer'}])}),'visible');
+  // A lookup saved by an earlier version keyed the legal name; it still matches the page that names it.
+  assert.ok(sameJobrightJob('wayfair llc|software engineer|boston ma',jobrightMatchKey(read)));
+  assert.ok(!sameJobrightJob('wayfair llc|staff engineer|boston ma',jobrightMatchKey(read)));
+  // Applied (official or the old Jobright row): neither returns to Discover.
+  const apps=[{id:'app',jobId:sameName.id,url:sameName.url,company:'Wayfair',title:'Software Engineer',status:'Applied'}];
+  const tracked=trackedJobs([lead,sameName],apps);
+  assert.equal(visibility(sameName,24,{tracked,resolvedLeads:keys}),'hidden');
+  assert.equal(visibility(lead,24,{tracked,resolvedLeads:keys}),'hidden');
+  const legacy=trackedJobs([lead],[{id:'old',jobId:lead.id,url:lead.url,status:'Applied'}]);
+  assert.equal(visibility(lead,24,{tracked:legacy}),'hidden');
 });
 
 test('Discover | list leads with no valid listing date still follow the undated rules', () => {

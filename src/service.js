@@ -12,8 +12,9 @@ import { boardCandidates, collect, detectSource, fetchPublic, jibePostingOf, off
 import { findJob } from './tracker.js';
 import { directoryFrom, mergeDirectory, pruneDirectory, seedDirectory, sweepEvery } from './directory.js';
 import { leadHealthId, LEGACY_XAI_BOARD, matchesTargetEmployer, PRIORITY_BOARDS, PRIORITY_LEAD_SCAN, priorityEmployer, rotateTargetEmployers, SUPPLEMENTAL_EMPLOYERS, supplementalEmployer, TARGET_EMPLOYERS } from './priority-employers.js';
-import { matchesJobQuery, queryPreferences } from './domain.js';
-import { jobrightMatchKey, jobrightPosting } from './jobright.js';
+import { routedEmployer } from './list-lead.js';
+import { matchesJobQuery, queryPreferences, validDate } from './domain.js';
+import { jobrightMatchKey, jobrightPosting, sameJobrightJob } from './jobright.js';
 import { repairApplications153 } from './application-repair.js';
 
 const ALARM = 'meshjob-schedule';
@@ -400,7 +401,7 @@ export async function readPendingPostings(config,generation) {
   const now=Date.now(), loose={...config.preferences,strictUnknown:false};
   const scoring=config.autoMatch?await scoringKey(config):null;
   const kept=await keptJobIds();
-  const jobs=(await db.jobs.filter(job=>job.active&&!job.official&&!unverifiedListJob(job)&&!officialPosting(job.url)&&!supplementalEmployer(job.company)&&!job.hidden&&!job.identityReview&&publicUrl(job.url)&&
+  const jobs=(await db.jobs.filter(job=>job.active&&!job.official&&(!unverifiedListJob(job)||!!listLeadEmployer(job.company))&&!officialPosting(job.url)&&!routedEmployer(job.company)&&!job.hidden&&!job.identityReview&&publicUrl(job.url)&&
     !(job.readFailedAt&&now-Date.parse(job.readFailedAt)<READ_RETRY_MS)&&
     (job.searchQuery ? freshness(job,loose.freshnessHours,now)!=='older'&&analysisEligible(job,queryPreferences(loose),keptJob(job)||kept.has(job.id))
       : loose.titles.length&&analysisEligible(job,loose,keptJob(job)||kept.has(job.id)))&&
@@ -419,7 +420,7 @@ export async function readPendingPostings(config,generation) {
       try {
         if(!job.jd||needsPostingTitleCheck(job)) {
           const posting=await provider.readPosting(job);
-          const mismatchedJobright=job.jobrightMatch&&jobrightMatchKey(posting)!==job.jobrightMatch;
+          const mismatchedJobright=job.jobrightMatch&&!sameJobrightJob(job.jobrightMatch,jobrightMatchKey(posting));
           if(!posting.found||!posting.open||!posting.description||mismatchedJobright) {
             // Discard a search placeholder only while it has no user history.
             await guarded(generation,[db.jobs,db.applications],async()=>{
@@ -718,32 +719,35 @@ async function queueOffBoardLeads(leads,generation,query) {
       await db.jobs.add({id:uid(),key,keys:[key],url,urls:[url],title:lead.title,company:lead.company,location:lead.location,
         firstSeenAt:nowISO(),sourceIds:[],members:{},active:true,official:false,lead:true,pendingRead:true,
         attribution:lead.jobrightMatch?'Jobright':'Claude search',
-        ...(lead.jobrightMatch?{jobrightMatch:lead.jobrightMatch}:{}),
+        // The Jobright listing date dates the lead until its posting states one.
+        ...(lead.jobrightMatch?{jobrightMatch:lead.jobrightMatch,...(validDate(lead.jobrightListedAt)?{listedAt:lead.jobrightListedAt}:{})}:{}),
         ...(query?{searchQuery:query}:{})});
       return 1;
     })??0;
   }
   return added;
 }
+// Jobright leads Claude looks up per search round, matched by company, title and location.
+const JOBRIGHT_HINTS=6;
 async function recentJobrightLeads(matches) {
   const now=Date.now(), day=86_400_000;
-  const recent=await db.jobs.filter(job=>job.active&&!job.hidden&&jobrightPosting(job.url)&&!listLeadEmployer(job.company)&&
+  const recent=await db.jobs.filter(job=>job.active&&!job.hidden&&jobrightPosting(job.url)&&
     now-Date.parse(job.listedAt)<3*day&&!(now-job.jobrightTriedAt<day)&&matches(job)).toArray();
   const scan=await db.runtime.get(PRIORITY_LEAD_SCAN);
   if(scan?.expiresAt>now) recent.push(...scan.hints.filter(job=>now-Date.parse(job.listedAt)<3*day&&matches(job)));
   if(!recent.length) return new Map();
-  const companies=[...new Set(recent.map(job=>supplementalEmployer(job.company)).filter(Boolean))];
+  const companies=[...new Set(recent.map(job=>routedEmployer(job.company)).filter(Boolean))];
   const allowed=new Set((await Promise.all(companies.map(async company=>
     !manualOfficialPosting({company})&&(await permittedPostingOrigins(company)).length?company:null))).filter(Boolean));
   const covered=new Set((await db.jobs.filter(job=>job.official||job.verifiedBy||
     Object.values(job.members??{}).some(member=>member.official)).toArray()).map(jobrightMatchKey));
   const next=new Map();
   for(const job of recent.sort((a,b)=>b.listedAt.localeCompare(a.listedAt))) {
-    const company=supplementalEmployer(job.company);
+    const company=routedEmployer(job.company);
     if(company&&!allowed.has(company)) continue;
     const key=jobrightMatchKey(job);
     if(key&&!covered.has(key)&&!next.has(key)) next.set(key,job);
-    if(next.size===3) break;
+    if(next.size===JOBRIGHT_HINTS) break;
   }
   return next;
 }
@@ -812,7 +816,7 @@ export async function searchNow({generation,op,focus:asked,query:input}={}) {
       const key=jobrightMatchKey(lead);
       const fromJobright=jobright.has(key);
       const identity = postingIdentity(lead.url);
-      const fallback=supplementalEmployer(lead.company);
+      const fallback=routedEmployer(lead.company);
       const official=officialPosting(lead.url);
       if(fallback&&official?.company!==fallback) continue;
       // A posting outside the supported boards is read later by Claude before it is shown.
@@ -830,7 +834,7 @@ export async function searchNow({generation,op,focus:asked,query:input}={}) {
               attribution:fromJobright?'Jobright':'Official career page'});
             if(result?.verified) count++;
           } catch(error) { if(task.signal.aborted||/Automatic work stopped/.test(error.message)) throw error; }
-        } else if (matches(lead)) offBoard.push(fromJobright?{...lead,jobrightMatch:key}:lead);
+        } else if (matches(lead)) offBoard.push(fromJobright?{...lead,jobrightMatch:key,jobrightListedAt:jobright.get(key).listedAt}:lead);
         continue;
       }
       const {source}=identity;
@@ -1218,7 +1222,7 @@ async function readPriorityLeads(generation,signal,now,lookbackHours) {
         const group=groups.get(company);
         const prior=group.get(posting.key);
         if(!prior||prior.listedAt<row.listedAt) group.set(posting.key,{posting,listedAt:row.listedAt,attribution:row.attribution??source.name,title:row.title,location:row.location});
-      } else if(!listCompany&&jobrightPosting(row.url)&&!manualOfficialPosting({company})) {
+      } else if(jobrightPosting(row.url)&&!manualOfficialPosting({company})&&(!listCompany||!routedEmployer(company))) {
         const key=jobrightMatchKey(row), prior=hints.get(key);
         if(key&&(!prior||prior.listedAt<row.listedAt)) {
           const {title,location,listedAt,seniority}=row;

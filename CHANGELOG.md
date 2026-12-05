@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Treat Jobright, SimplifyJobs and SpeedyApply as sources only: send list leads to the employer's official posting. Each search round asks Claude to find official postings for up to 6 recent Jobright leads (was 3), now including list-lead employers such as Capgemini, Akamai, Two Sigma and Infosys. A found posting is read on the employer site and scored, Apply opens it, and Discover hides the Jobright row it resolves. List rows that already link an employer page at these employers are read for their description and scored. Employer legal names ("Wayfair LLC") match the listed name.
 - Score jobs confirmed only by their own posting page (Google and Amazon career indexes, Microsoft, Netflix and other list or search leads). They used to stay on "Scoring…" because the score queue looked for a job board they do not have; now their stored description is scored within about 10 minutes.
 - Fill and save missing experience and education entries on Workable applications, including masked dates and current roles, without duplicating saved entries. Name the field when Workable fails to keep a value. Attach the selected resume and fill the optional summary from the profile.
 - Fill profile links with parenthetical URL hints and use the combined U.S. sponsorship answer when Workable asks whether a candidate needs work authorization.

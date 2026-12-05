@@ -2009,6 +2009,80 @@ test('a Jobright hint adds a verified board and future checks preserve the origi
     assert.equal((await db.jobs.where('urls').equals(board.url+'/jobs/11').toArray()).length,1);
   } finally {globalThis.fetch=realFetch;globalThis.chrome=realChrome;}
 });
+test('a list-lead Jobright row resolves to its official posting: Claude finds and reads it, and Discover shows only the official job',async()=>{
+  const {searchNow,readPendingPostings}=await import('../src/service.js');
+  const {JOBRIGHT_LIST}=await import('../src/jobright.js');
+  const {computeDiscover}=await import('../src/discover-results.js');
+  const config=await updateSettings(current=>({...current,model:'claude-haiku-5-5',budget:10,dailyBudget:2,autoMatch:false,onboarded:true,
+    preferences:{...current.preferences,titles:['Software Engineer'],seniority:[],freshnessHours:72}}));
+  const jobright={...detectSource(JOBRIGHT_LIST),name:'Jobright SWE New Grad'};
+  const company='Capgemini', title='Software Engineer', location='Chicago, IL, United States';
+  const listedAt=nowISO(), hintId='0123456789abcdef0123456a', hintUrl='https://jobright.ai/jobs/info/'+hintId;
+  const official='https://www.capgemini.com/us-en/jobs/12345-software-engineer/';
+  await db.sources.add(jobright);
+  await saveSnapshot(jobright,{items:[{keys:[jobright.id+':'+hintId],key:jobright.id+':'+hintId,url:hintUrl,
+    company,title,location,listedAt,official:false,attribution:'Jobright'}]},0);
+  // Applied before this change: the Jobright row stays tracked and is not touched.
+  const lead=await db.jobs.where('urls').equals(hintUrl).first();
+  assert.ok(lead,'the list row is stored');
+  const realFetch=globalThis.fetch, realChrome=globalThis.chrome;
+  const hints=[], reads=[];
+  globalThis.chrome={permissions:{contains:async()=>true},storage:{local:{get:async()=>({claudeKey:'fixture-key'})}}};
+  globalThis.fetch=async(url,options)=>{
+    assert.equal(new URL(url).hostname,'api.anthropic.com','jobright.ai and the employer site are never fetched directly');
+    const body=JSON.parse(options.body), input=JSON.parse(body.messages[0].content);
+    if(body.tools?.[0]?.name==='web_fetch') {
+      reads.push(input.url);
+      return Response.json({usage:{input_tokens:900,output_tokens:200},stop_reason:'end_turn',content:[{type:'server_tool_use',name:'web_fetch'},
+        {type:'text',text:JSON.stringify({found:true,open:true,title,company:'Capgemini America Inc',location,country:'United States',workMode:'Hybrid',employmentType:'Full-time',
+          postedDate:null,description:'Build Java services for clients. 0-2 years of experience.'})}]});
+    }
+    hints.push(input.jobrightHints);
+    return Response.json({usage:{input_tokens:900,output_tokens:200},stop_reason:'end_turn',content:[
+      {type:'server_tool_use',name:'web_search'},{type:'text',text:JSON.stringify({jobs:[{company,title,location,url:official,evidence:'Employer posting'}]})}]});
+  };
+  try {
+    const visibleUrls=async()=>{
+      const jobs=await db.jobs.toArray();
+      return computeDiscover({config:await settings(),jobs,apps:[],sources:await db.sources.toArray(),screening:new Set()},
+        {query:'',sort:'match',now:()=>Date.now()}).sections.flatMap(section=>section.rows.map(row=>row.job.url));
+    };
+    assert.deepEqual(await visibleUrls(),[hintUrl],'unresolved, the lead is still shown');
+    assert.deepEqual(await searchNow(),{verified:0,pending:1,boards:0});
+    assert.deepEqual(hints[0],[{company,title,location}],'list-lead employers are looked up too');
+    const pending=(await db.jobs.toArray()).find(job=>job.jobrightMatch);
+    assert.equal(pending.url,official.replace(/\/$/,''));assert.equal(pending.pendingRead,true);assert.equal(pending.attribution,'Jobright');
+    assert.equal(await readPendingPostings(await settings(),null),1);
+    assert.deepEqual(reads,[pending.url]);
+    const resolved=await db.jobs.get(pending.id);
+    assert.equal(resolved.pendingRead,false);assert.match(resolved.jd,/Java services/);
+    assert.equal(resolved.verifiedBy,'Claude read www.capgemini.com');
+    assert.deepEqual(await visibleUrls(),[pending.url],'only the official posting is shown, so Apply opens the employer site');
+    assert.ok(await db.jobs.get(lead.id),'the Jobright row is kept');
+  } finally {globalThis.fetch=realFetch;globalThis.chrome=realChrome;}
+});
+test('a list row at a list-lead employer that already links the official page is read by Claude for its description',async()=>{
+  const {readPendingPostings}=await import('../src/service.js');
+  const simplify=detectSource('https://github.com/SimplifyJobs/New-Grad-Positions/blob/dev/.github/scripts/listings.json');
+  const config=await updateSettings(current=>({...current,onboarded:true,autoMatch:false,preferences:{...current.preferences,titles:['Software Engineer'],seniority:[]}}));
+  const now=nowISO(), base={active:true,official:false,firstSeenAt:now,listedAt:now,title:'Software Engineer',location:'Austin, TX',
+    sourceIds:[simplify.id],members:{[simplify.id]:{active:true,official:false}}};
+  await db.jobs.bulkAdd([
+    {...base,id:'infosys',keys:['list:infosys'],url:'https://career.infosys.com/jobdesc?jobReferenceCode=INFSYS-123',urls:[],company:'Infosys Limited'},
+    // Routed employers are confirmed only on their known hosts, never by a Claude read.
+    {...base,id:'goldman',keys:['list:gs'],url:'https://example-recruiter.com/goldman/1',urls:[],company:'Goldman Sachs'},
+    {...base,id:'jobright',keys:['list:jr'],url:'https://jobright.ai/jobs/info/0123456789abcdef0123456b',urls:[],company:'Akamai'}]);
+  const pages=[], originalFetch=globalThis.fetch;
+  globalThis.chrome={permissions:{contains:async()=>true},storage:{local:{get:async()=>({claudeKey:'fixture-key'})}}};
+  globalThis.fetch=async(url,options)=>{const body=JSON.parse(options.body);pages.push(JSON.parse(body.messages[0].content).url);
+    return Response.json({usage:{input_tokens:900,output_tokens:200},stop_reason:'end_turn',content:[{type:'server_tool_use',name:'web_fetch'},{type:'text',text:JSON.stringify(
+      {found:true,open:true,title:'Software Engineer',company:'Infosys',location:'Austin, TX',country:'United States',workMode:null,employmentType:null,postedDate:null,description:'Build services.'})}]});};
+  try {assert.equal(await readPendingPostings(config,null),1);} finally {globalThis.fetch=originalFetch;delete globalThis.chrome;}
+  assert.deepEqual(pages,['https://career.infosys.com/jobdesc?jobReferenceCode=INFSYS-123']);
+  const read=await db.jobs.get('infosys');
+  assert.match(read.jd,/Build services/);assert.equal(read.verifiedBy,'Claude read career.infosys.com');
+  assert.equal(read.url,'https://career.infosys.com/jobdesc?jobReferenceCode=INFSYS-123');
+});
 test('due Workday boards waiting for a busy Workday slot do not hold up other platforms',async()=>{
   const {sweepDirectory}=await import('../src/service.js');
   const {mergeDirectory,entryOf}=await import('../src/directory.js');

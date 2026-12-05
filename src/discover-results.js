@@ -1,5 +1,5 @@
 import { freshness, jobSearchWords, matchesJobWords, normalized, preferenceDecision, queryPreferences } from './domain.js';
-import { DISCOVER_SCREENING_MS, discoverVisibility, recentJobDay, recentJobTime } from './discover-visibility.js';
+import { DISCOVER_SCREENING_MS, discoverVisibility, recentJobDay, recentJobTime, resolvedLeadKeys } from './discover-visibility.js';
 import { listLeadEmployer } from './official-postings.js';
 import { PRIORITY_EMPLOYERS } from './priority-employers.js';
 import { DISCOVERY_EMPLOYERS } from './default-job-boards.js';
@@ -11,6 +11,7 @@ const knownCompanies=new Set([...PRIORITY_EMPLOYERS,...DISCOVERY_EMPLOYERS.map(s
 const trackingDescriptions=new WeakMap();
 const jobFacts=new WeakMap();
 const preferenceCaches=new WeakMap();
+const resolvedCaches=new WeakMap();
 
 export function trackedDiscoverJobs({jobs,apps}) {
   return trackedJobs(jobs,apps,trackingDescriptions);
@@ -39,8 +40,13 @@ function filteredJobs(data,tracked,{query:input,sort,targeted,now,h1bHint}) {
   const preferences=query?queryPreferences(saved):saved;
   const decisions=query?caches.search:caches.regular;
   const words=name?name.split(' '):null;
+  let resolvedLeads=resolvedCaches.get(jobs);
+  if(!resolvedLeads) {
+    resolvedLeads=resolvedLeadKeys(jobs);
+    resolvedCaches.set(jobs,resolvedLeads);
+  }
   const context={at:now(),screening:data.screening,tracked,targeted,query,name,listCompany:listLeadEmployer(query),companyQuery,companySources,
-    rowFacts:factsFor,
+    rowFacts:factsFor,resolvedLeads,
     matchesQuery:words?(job,facts,country)=>matchesJobWords(facts.words??=jobSearchWords(job,country),words):()=>true,
     eligible:(job,country)=>{
       let eligible=decisions.get(job);
