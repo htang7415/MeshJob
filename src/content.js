@@ -89,13 +89,15 @@ import { attachmentResult } from './attachment-result.js';
   const picked = node => !!node.checked || node.getAttribute('aria-checked')==='true' || node.getAttribute('aria-pressed')==='true';
   // Visible text of a label or heading, without the controls, option lists and hidden status messages inside it.
   const SKIP_TEXT = 'input,select,textarea,button,option,svg,script,style,[role="listbox"],[role="option"],[aria-hidden="true"]';
-  function textOf(root) {
+  function textOf(root,composed=false) {
     let out = '';
-    for (const child of root?.childNodes ?? []) {
+    const content=composed?root?.shadowRoot??root:root;
+    const children=composed&&content instanceof HTMLSlotElement?content.assignedNodes({flatten:true}):content?.childNodes;
+    for (const child of children ?? []) {
       if (child.nodeType === Node.TEXT_NODE) out += child.textContent;
       else if (child.nodeType === Node.ELEMENT_NODE && !child.matches(SKIP_TEXT)) {
         const style = getComputedStyle(child);
-        if (style.display !== 'none' && style.visibility !== 'hidden') out += ' ' + textOf(child) + ' ';
+        if (style.display !== 'none' && style.visibility !== 'hidden') out += ' ' + textOf(child,composed) + ' ';
       }
     }
     return trim(out);
@@ -121,7 +123,8 @@ import { attachmentResult } from './attachment-result.js';
   }
   // An option's own label (a radio, a checkbox in a group, an Ashby Yes/No button).
   const optionLabel = node => oraclePills(node) ? pillLabel(node) : choiceButton(node) ? trim(node.textContent) :
-    trim(node.getAttribute('aria-label') || [...(node.labels ?? [])].map(textOf).join(' ') || referencedText(node) || node.value);
+    trim((smartOneClick()&&node.matches('spl-radio')&&node.getAttribute('label')) || node.getAttribute('aria-label') ||
+      [...(node.labels ?? [])].map(label=>textOf(label)).join(' ') || referencedText(node) || node.value);
   // Checkboxes that answer one question together ("How did you hear about us? Select all that apply").
   // Workday may wrap each box in a group of its own; then the field around them is the question, titled by its first label
   // that is not a box's own ("Please check one of the boxes below:").
@@ -157,9 +160,10 @@ import { attachmentResult } from './attachment-result.js';
     return null;
   }
   const smartAutocomplete=node=>smartOneClick()&&composedClosest(node,'spl-autocomplete');
+  const smartRadioGroup=node=>smartOneClick()&&composedClosest(node,'spl-radio-group');
   const smartResumeDropzone=node=>smartOneClick()&&composedClosest(node,'spl-dropzone[data-test="resume-upload"]');
   const smartResumeFiles=dropzone=>[...dropzone?.shadowRoot?.querySelectorAll('ul.c-spl-file-list li')??[]]
-    .filter(visible).map(textOf).filter(Boolean);
+    .filter(visible).map(item=>textOf(item)).filter(Boolean);
   const smartPhoneSelect=node=>{
     // The country select sits in the phone field's shadow root, so a descendant selector cannot match it.
     const select=composedClosest(node,'spl-select');
@@ -173,6 +177,17 @@ import { attachmentResult } from './attachment-result.js';
       }
     }
     return hosts;
+  }
+  function smartComponentLabel(host,group=false) {
+    const shadow=host.shadowRoot;
+    const label=id=>textOf(shadow?.getElementById(id),true)||textOf(host.querySelector('#'+CSS.escape(id)),true);
+    if(group) {
+      const selector='fieldset[role="radiogroup"][aria-labelledby]';
+      const fieldset=shadow?.querySelector(selector)??host.querySelector(selector);
+      const title=(fieldset?.getAttribute('aria-labelledby')??'').split(/\s+/).filter(Boolean).map(label).filter(Boolean).join(' ');
+      if(title) return title;
+    }
+    return host.id&&label(host.id+'-label');
   }
   const visible = node => {
     if (!node || node.closest('[hidden],[inert],[aria-hidden="true"]')) return false;
@@ -397,7 +412,7 @@ import { attachmentResult } from './attachment-result.js';
       if(title) return title.slice(0,2400);
     }
     const aria = referencedText(node);
-    const labels = [...(node.labels ?? [])].map(textOf).join(' ');
+    const labels = [...(node.labels ?? [])].map(label=>textOf(label)).join(' ');
     const ariaLabel = node.getAttribute('aria-label');
     const echoed = labels && ariaLabel && normalized(ariaLabel).startsWith(normalized(labels)+' ');
     const own = trim(aria || (echoed ? labels : ariaLabel) || labels);
@@ -405,11 +420,13 @@ import { attachmentResult } from './attachment-result.js';
     const nearby = textOf(parent?.querySelector('label,[data-automation-id="formLabel"]'));
     const question = own && !ACTION_LABEL.test(own) ? '' : questionTitle(blockOf(node,control=>control===node||control.contains(node)||node.contains(control)));
     const hostLabel=smartOneClick()&&smartFieldNodes(node).map(component=>
-      component.getAttribute('label')||referencedText(component)||component.getAttribute('aria-label')||
-      textOf(component.querySelector(':scope > [slot="label"],:scope > label'))).find(Boolean);
+      trim(component.getAttribute('label'))||smartComponentLabel(component)||referencedText(component)||component.getAttribute('aria-label')||
+      textOf(component.querySelector(':scope > [slot="label"],:scope > label'),true)).find(Boolean);
     return trim((ACTION_LABEL.test(own) ? '' : own) || question || nearby || hostLabel || own || node.getAttribute('placeholder') || node.getAttribute('title') || node.name || node.id).slice(0,2400);
   }
   function regionForRadio(node) {
+    const groupHost=smartRadioGroup(node);
+    if(groupHost) return groupHost;
     const block = blockOf(node,control=>optionControl(control)&&
       (!node.name||node.type!=='radio'||control.name===node.name));
     if (block) return block;
@@ -429,7 +446,11 @@ import { attachmentResult } from './attachment-result.js';
     const pills=oraclePills(node);
     if (pills) return [...pills.querySelectorAll(ORACLE_PILL)].filter(visible);
     if (choiceButton(node)) return [...node.parentElement.querySelectorAll(':scope > button')].filter(visible);
-    if (node.getAttribute('role')==='radio') return [...regionForRadio(node).querySelectorAll('[role="radio"]')].filter(visible);
+    if (node.getAttribute('role')==='radio') {
+      const region=regionForRadio(node);
+      const shadow=smartRadioGroup(node)?.shadowRoot;
+      return [...region.querySelectorAll('[role="radio"]'),...(shadow?.querySelectorAll('spl-radio[role="radio"]')??[])].filter(visible);
+    }
     const name = node.name;
     if (!name) return [node];
     return [...(node.form??node.getRootNode()).querySelectorAll('input[type=radio][name="'+CSS.escape(name)+'"]')].filter(visible);
@@ -642,7 +663,9 @@ import { attachmentResult } from './attachment-result.js';
         grouped.add(first);
         const region = oraclePills(node)||regionForRadio(node);
         // A group without a question block of its own is named by the line just before it ("SMS"), not by its first option.
-        if (region.matches(QUESTION)) {
+        if (smartRadioGroup(node)) {
+          label=smartComponentLabel(region,true)||textOf(region.querySelector(':scope > [slot="label"]'),true)||trim(region.getAttribute('label'))||label;
+        } else if (region.matches(QUESTION)) {
           block = region;
           heading = region.querySelector(':scope > legend,:scope > label,[data-automation-id="formLabel"]');
           label = trim(questionTitle(region) || heading && textOf(heading) || node.name || label);
@@ -1732,6 +1755,7 @@ import { attachmentResult } from './attachment-result.js';
       if (arm.matches('input[type=radio]')) check(arm);
       else if (inner&&!inner.disabled) inner.click();
       else if (!safeClick(arm)) throw new Error('Select this option manually.');
+      if(smartRadioGroup(arm)) await waitingFor(()=>!active()||picked(arm),600);
       return verifySource(()=>picked(arm),optionLabel(arm));
     }
     if (row.type==='select' && row.multiple) {
@@ -2108,10 +2132,13 @@ import { attachmentResult } from './attachment-result.js';
       node.dispatchEvent(new FocusEvent('focusout',{bubbles:true,composed:true}));
     }
   }
-  async function fillSmartAutocomplete(node,host,value,active,place) {
+  async function fillSmartAutocomplete(node,host,entry,active) {
+    const {value,place}=entry;
     const custom=host.hasAttribute('allowcustomvalues');
+    const location=host.dataset.test==='location-autocomplete'||['label','aria-label','placeholder'].some(attribute=>
+      /^(?:select )?(?:city|(?:(?:office|current|job|work) )?location)$/.test(normalized(host.getAttribute(attribute))));
     const customValue='#spl-custom-option';
-    const query=custom?value:value.split(',')[0].trim();
+    const query=!custom&&location?value.split(',')[0].trim():value;
     const sameText=(left,right)=>trim(left).toLowerCase()===trim(right).toLowerCase();
     const menu=()=>host.shadowRoot?.getElementById(node.getAttribute('aria-controls'));
     const match=()=>{
@@ -2124,6 +2151,7 @@ import { attachmentResult } from './attachment-result.js';
       });
       const real=options.filter(option=>option.value&&option.value!==customValue);
       if(custom) return real.find(option=>sameText(option.label,value))??options.find(option=>option.value===customValue);
+      if(!location) return choose(real,value,option=>option.label,entry);
       const city=normalized(query);
       const region=normalized(place?.region||value.split(',')[1]);
       const local=real.filter(({label})=>{
@@ -2133,13 +2161,16 @@ import { attachmentResult } from './attachment-result.js';
       return local.find(option=>sameText(option.label,value))??(local.length===1?local[0]:null);
     };
     node.focus();
-    setNative(node,query,'value',false);
+    const opened=!custom&&!location&&host.getAttribute('minquerylength')==='0'&&
+      await waitingFor(()=>!active()||visible(menu()),300);
+    if(!active()||!node.isConnected) return ()=>false;
+    if(!opened) setNative(node,query,'value',false);
     const found=await waitingFor(()=>!active()||match(),1800);
     if(!active()||!node.isConnected) return ()=>false;
     if(!found) {
       if(!custom) setNative(node,'','value',false);
       blurSmartInput(node);
-      throw new Error(custom?'No matching or custom suggestion.':'No matching location suggestion.');
+      throw new Error(custom?'No matching or custom suggestion.':location?'No matching location suggestion.':'No matching suggestion.');
     }
     if(!safeClick(found.target,true)) throw new Error('The suggestion could not be selected.');
     const expected=found.value===customValue?query:found.value;
@@ -2234,11 +2265,11 @@ import { attachmentResult } from './attachment-result.js';
           const retained=[];
           for(const [key,test] of Object.entries(identity)) {
             const node=combo(test), host=input(test), value=trim(record[key]);
-            if(node&&value&&!smartAutocompleteValue(host)&&active()) retained.push(await fillSmartAutocomplete(node,host,value,active));
+            if(node&&value&&!smartAutocompleteValue(host)&&active()) retained.push(await fillSmartAutocomplete(node,host,{value},active));
           }
           const location=combo('location-autocomplete'), locationHost=input('location-autocomplete');
           if(experience&&record.location&&active()&&location&&!trim(location.value)&&!smartAutocompleteValue(locationHost)) {
-            try {retained.push(await fillSmartAutocomplete(location,locationHost,record.location,active));}
+            try {retained.push(await fillSmartAutocomplete(location,locationHost,{value:record.location},active));}
             catch(error) {if(error.message!=='No matching location suggestion.') throw error;}
           }
           const textFields=experience?[[find('description','spl-textarea','textarea'),record.description?.replace(/;/g,',')]]:
@@ -2277,7 +2308,7 @@ import { attachmentResult } from './attachment-result.js';
   function setSmartField(node,row,entry,active) {
     if(row.type==='combobox') {
       const autocomplete=composedClosest(node,'spl-autocomplete');
-      if(autocomplete) return fillSmartAutocomplete(node,autocomplete,entry.value,active,entry.place);
+      if(autocomplete) return fillSmartAutocomplete(node,autocomplete,entry,active);
       const country=smartPhoneSelect(node);
       if(country&&node.tagName==='BUTTON') return fillSmartPhoneCountry(node,country,entry,active);
     }

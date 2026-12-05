@@ -310,6 +310,92 @@ export const smartRecruitersHistoryHtml=`<!doctype html><h1>Engineer</h1>
     <ul data-test="validation-summary"></ul><button type="submit">Submit application</button>
   </form><script>(${mountSmartRecruitersHistory})();</script>`;
 
+export const smartRecruitersScreeningLabels={
+  authorization:'Are you legally authorized to work in the location of this job?',
+  sponsorship:'Will you now or in the future require employer sponsorship?',
+  age:'Are you 18 years of age or older?',
+  related:'Are you related to a current Fixture Engineering employee?',
+  noncompete:'Are you currently bound by a non-compete agreement?',
+  conflict:'Are you an owner, investor, or affiliated with a company doing business with Fixture Engineering?',
+  hispanic:'Are you Hispanic or Latino?',
+  veteran:'Are you a protected veteran?',
+  disability:'Do you have a disability?',
+  referral:'If you were referred, who referred you?',
+  consent:'You declare that you have read and understand the privacy notice of Fixture Engineering.'
+};
+export const smartRecruitersScreeningHtml=`<!doctype html><h1>Engineer</h1>
+  <style>spl-radio-group,spl-radio,spl-input,spl-checkbox,spl-autocomplete,spl-select-option{display:block}</style>
+  <oc-screening-questions><h2>Preliminary questions</h2><oc-screening-questions-form><spl-form id="question-form-1">
+    ${Object.entries(smartRecruitersScreeningLabels).slice(0,-2).map(([key,label])=>{
+      const options=key==='disability'?['Yes, I have a disability, or have had one in the past.',
+        'No, I do not have a disability and have not had one in the past.','I do not want to answer.']:
+        key==='veteran'?['Yes','No','Prefer not to answer']:['Yes','No'];
+      const slot=key==='related'?'label':'label-content';
+      const attribute=key==='noncompete'?` label="${label}"`:'';
+      const slotted=attribute?'':`<span slot="${slot}">${label}</span>`;
+      return `<spl-radio-group id="${key}" required value=""${attribute}>${slotted}
+        ${options.map((option,index)=>`<spl-radio role="radio" label="${option}" value="${[1,0,9][index]}" aria-checked="false"
+          tabindex="${index?-1:0}">${option}</spl-radio>`).join('')}</spl-radio-group>`;
+    }).join('')}
+    <spl-input data-spl-field id="question_referral" maxlength="200"><span slot="label-content">${smartRecruitersScreeningLabels.referral}</span></spl-input>
+    <spl-form-field label="Gender, Race and Ethnicity"></spl-form-field>
+    <spl-autocomplete data-test="question-eeo-gender-select" aria-label="Select Gender" placeholder="Gender" required minquerylength="0"></spl-autocomplete>
+    <spl-autocomplete data-test="question-eeo-ethnicity-select" aria-label="Select Race/Ethnicity" placeholder="Race/Ethnicity" required minquerylength="0"></spl-autocomplete>
+  </spl-form></oc-screening-questions-form></oc-screening-questions>
+  <oc-consent><spl-checkbox data-test="consent-box" id="spl-form-element_51" required>
+    <span slot="label-content">${smartRecruitersScreeningLabels.consent}</span>
+  </spl-checkbox></oc-consent>
+  <oc-button data-test="footer-submit"><button type="button">Submit application</button></oc-button>
+  <script>
+    window.submitClicks=0;
+    document.querySelector('[data-test="footer-submit"]').onclick=()=>window.submitClicks++;
+    const mount=(host,html)=>Object.assign(host.attachShadow({mode:'open'}),{innerHTML:html});
+    const label=(host,id=host.id+'-label')=>'<label slot="label" id="'+id+'" for="'+host.id+'">'+
+      '<spl-typography-label><slot name="label-content"></slot></spl-typography-label></label>';
+    for(const group of document.querySelectorAll('spl-radio-group')) {
+      const id=group.id==='authorization'?'authorization-title':group.id+'-label';
+      mount(group,(group.id==='related'?'<slot name="label"></slot>':label(group,id))+
+        '<fieldset role="radiogroup" aria-labelledby="'+id+'" aria-required="true"><slot></slot></fieldset>');
+      const radios=[...group.querySelectorAll('spl-radio')];
+      for(const radio of radios) radio.addEventListener('click',()=>setTimeout(()=>{
+        radios.forEach(option=>option.setAttribute('aria-checked',String(option===radio)));
+        group.setAttribute('value',radio.getAttribute('value'));
+      },40));
+    }
+    for(const host of document.querySelectorAll('#question_referral,[data-test="consent-box"]')) {
+      const checkbox=host.matches('spl-checkbox');
+      const root=mount(host,label(host)+'<input id="'+host.id+'" '+(checkbox?
+        'type="checkbox" aria-labelledby="'+host.id+'-label" required':'maxlength="200"')+'>');
+      mount(root.querySelector('spl-typography-label'),'<span><slot></slot></span>');
+    }
+    for(const host of document.querySelectorAll('spl-autocomplete')) {
+      const race=host.dataset.test.includes('ethnicity');
+      const entries=race?[[1,'American Indian or Alaska Native'],[2,'Asian'],[0,'Black or African American'],
+        [3,'Hispanic or Latino'],[7,'Native Hawaiian or Other Pacific Islander'],[5,'Two or More Races'],[6,'Prefer not to answer']]:
+        [[0,'Male'],[1,'Female'],[2,'Prefer not to answer']];
+      const root=mount(host,'<spl-input></spl-input><div slot="menu" id="suggestions" role="listbox" hidden></div>');
+      const input=mount(root.firstElementChild,'<input role="combobox" aria-controls="suggestions" placeholder="'+host.getAttribute('placeholder')+'">').firstElementChild;
+      const list=root.getElementById('suggestions');
+      const show=()=>{list.hidden=false;};
+      if(race) input.addEventListener('focus',show);
+      input.addEventListener('input',()=>{
+        for(const option of list.children) option.hidden=!option.textContent.toLowerCase().startsWith(input.value.toLowerCase());
+        show();
+      });
+      for(const [value,name] of entries) {
+        const option=document.createElement('spl-select-option');
+        option.setAttribute('value',value);
+        option.textContent=name;
+        list.append(option);
+        option.onclick=()=>{
+          host.setAttribute('value',value);
+          input.value=name;
+          list.hidden=true;
+        };
+      }
+    }
+  </script>`;
+
 export const fakeResume={name:'test-applicant.pdf',mime:'application/pdf',data:(()=>{
   const stream='BT /F1 12 Tf 12 100 Td (Test Applicant) Tj ET';
   const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Count 1 /Kids [3 0 R] >>',
