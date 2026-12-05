@@ -78,7 +78,7 @@ export async function repairApplications153() {
   const id='repair:applications:1.5.3';
   if(await db.settings.get(id)) return 0;
   await repairApplications151();
-  return guarded(null,[db.applications,db.events,db.jobs,db.runtime],async()=>{
+  return guarded(null,[db.applications,db.events,db.jobs,db.runtime,db.sources],async()=>{
     if(await db.settings.get(id)) return 0;
     let repaired=await relinkPendingMail();
     for(const app of await db.applications.filter(app=>app.submission==='needs_check'||junkTitle(app.title,app.company)||platformPosting(app.url)).toArray()) {

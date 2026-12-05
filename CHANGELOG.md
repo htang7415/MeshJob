@@ -2,6 +2,7 @@
 
 ## 0.0.3
 
+- Track applications submitted on employers' own application systems (Amazon, Google, Apple and others): a confirmation email naming one Discover job by its ID or full title and company marks it Applied in Tracker, and Amazon's portal success page does too.
 - Send Jobright, SimplifyJobs and SpeedyApply list leads to the employer's official posting: Claude looks up postings for up to 6 recent leads per search round, MeshJob reads and scores them, and Discover hides the list row it replaces.
 - Score jobs confirmed only by their own posting page (Google, Amazon, Microsoft, Netflix and other list leads) instead of leaving them on "Scoring…".
 - Autofill SmartRecruiters oneclick and Workable applications end to end: experience and education entries, dates, locations, phone, resume, profile links, and screening, sponsorship, gender and race questions.

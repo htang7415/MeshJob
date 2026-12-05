@@ -1,7 +1,7 @@
 import { claim, db, guarded, release, settings } from './db.js';
 import { junkTitle, recoverApplicationDetails, withoutMailLinks } from './application-details.js';
 import { hash, httpUrl, normalized, nowISO, trim } from './domain.js';
-import { appendEvent, isAtsHost, recordEvent } from './tracker.js';
+import { appendEvent, isAtsHost, platformPosting, recordEvent, saveApplication } from './tracker.js';
 
 // Read-only: MeshJob never changes the mailbox (spec 7).
 export const MAIL_SCOPE = 'https://www.googleapis.com/auth/gmail.readonly';
@@ -259,6 +259,44 @@ export function linkMailAll(mail,apps,threads = [],category = '',senders = new M
 }
 export function linkMail(mail,apps,threads = [],category = '',senders = new Map()) {
   return linkMailAll(mail,apps,threads,category,senders)[0] ?? null;
+}
+// A receipt for a job MeshJob lists but no application tracks: the employer's own application system (Amazon, Google,
+// Apple) submits where the Side Panel cannot follow. The requisition, or the full title with the company, must name
+// exactly one listed job; a title inside another named one is that one (spec 7).
+export function listedJob(mail,jobs,senders = new Map()) {
+  const haystack = normalized(mail.subject+' '+withoutMailLinks(copyOf(mail))), words = domainWords(senderDomain(mail.from));
+  const named = new Map();
+  for (const job of jobs) {
+    const company = normalized(job.company);
+    if (!company || !named.has(company)) named.set(company,!!company && (hasPhrase(haystack,company) || words.includes(compact(job.company)) ||
+      senders.get(senderDomain(mail.from))===company));
+  }
+  const listed = jobs.filter(job=>named.get(normalized(job.company))).map(job=>({id:job.id,company:job.company,title:job.title,url:job.url,
+    requisition:platformPosting(job.url)?.id || job.requisition || job.externalId,createdAt:job.firstSeenAt || job.postedAt || mail.at}));
+  const found = mailCandidates(mail,listed,[],'',senders).filter(entry=>entry.byCompany && (entry.byReq || entry.byTitle));
+  const byReq = found.filter(entry=>entry.byReq);
+  const picked = (byReq.length ? byReq : found).filter((entry,_,list)=>!list.some(other=>{
+    const mine = normalized(entry.app.title), theirs = normalized(other.app.title);
+    return theirs!==mine && (' '+theirs+' ').includes(' '+mine+' ');
+  }));
+  return picked.length===1 ? jobs.find(job=>job.id===picked[0].app.id) : null;
+}
+// The application a receipt for an untracked listed job creates. A conditional receipt ("if you have completed the
+// application") only says the user started: the application waits as Needs check. A pass shares one read of the
+// untracked jobs through pool.
+async function listedJobApplication(mail,conditional,senders,generation,pool = {}) {
+  return guarded(generation,[db.jobs,db.applications,db.events,db.sources],async()=>{
+    if (!pool.jobs) {
+      const tracked = new Set((await db.applications.toArray()).map(app=>app.jobId));
+      pool.jobs = (await db.jobs.toArray()).filter(job=>!tracked.has(job.id));
+    }
+    const job = listedJob(mail,pool.jobs,senders);
+    if (!job) return null;
+    pool.jobs = pool.jobs.filter(row=>row.id!==job.id);
+    const {application} = await saveApplication(null,{jobId:job.id,stage:'Preparing'});
+    if (conditional) await appendEvent({id:'submit-attempt:'+application.id+':'+mail.at,applicationId:application.id,kind:'needs-check',at:mail.at,url:job.url});
+    return db.applications.get(application.id);
+  });
 }
 // A confirmation that cannot be told apart between applications that are all already submitted changes nothing:
 // it is kept with them, out of Email review.
@@ -634,6 +672,10 @@ async function recordMail(message,{apps,ai,account,generation,senders}) {
       extra.deadline = {text:trim(reading.deadline).slice(0,180),timezone:trim(reading.deadline).match(/(?:Z|[+-]\d\d:\d\d|UTC|GMT|[PMCE][SD]T)$/)?.[0] ?? null};
     if (changed || extra.suggest || extra.action || extra.deadline && extra.deadline.text!==deadlineOf(message.subject+' '+copyOf(message))?.text) extra.source = 'ai';
   }
+  if (!roles.length && !quiet && (category==='confirmation' || classification.conditionalStatus)) {
+    const app = await listedJobApplication(message,!!classification.conditionalStatus,senders,generation);
+    if (app) roles = [{app,category,confidence:'High'}];
+  }
   const keep = category==='unknown' && !urgent && related && !quiet;
   if (category==='unknown' && !urgent && !keep && message.provider!=='manual') return null;
   // The urgent role leads: its event carries the action; the others record their outcome quietly.
@@ -727,14 +769,28 @@ export async function relinkMail(generation = null,{ai,signal}={}) {
 const inReview=event=>event?.kind==='email'&&event.review&&!event.applicationId&&!event.resolvedAt&&!event.acknowledgedAt&&!event.mailMatchExcluded;
 
 export async function relinkPendingMail(generation = null,signal) {
-  return (await guarded(generation,[db.events,db.applications,db.jobs,db.runtime],async()=>{
+  return (await guarded(generation,[db.events,db.applications,db.jobs,db.runtime,db.sources],async()=>{
     const events = await db.events.toArray();
     const undone = new Set(events.filter(event=>event.kind==='undo').map(event=>event.reverses));
     const waiting = events.filter(event=>inReview(event)&&!undone.has(event.id)).sort((a,b)=>a.at.localeCompare(b.at));
-    if (!waiting.length) return 0;
+    // A receipt set aside beside submitted applications at its company may name a listed job no application
+    // tracks yet; each is checked once.
+    const settled = events.filter(event=>event.kind==='email'&&event.category==='confirmation'&&event.review===false&&!event.applicationId&&
+      !event.sibling&&!event.resolvedAt&&!event.acknowledgedAt&&!event.mailMatchExcluded&&!event.listedJobChecked&&!undone.has(event.id));
+    if (!waiting.length && !settled.length) return 0;
     const apps = new Map((await db.applications.toArray()).map(app=>[app.id,app])), senders = await mailSenders();
-    const threads = Map.groupBy(events,event=>event.threadId);
+    const threads = Map.groupBy(events,event=>event.threadId), pool = {};
     let linked = 0;
+    for (const event of settled) {
+      signal?.throwIfAborted();
+      const mail = storedMail(event), classification = classifyMail(mail);
+      const app = classification.category==='confirmation' && classification.confidence==='High' ?
+        await listedJobApplication(mail,false,senders,generation,pool) : null;
+      if (app && await linkStoredMail(event,app.id,generation)) {
+        linked++;
+        apps.set(app.id,await db.applications.get(app.id));
+      } else await db.events.update(event.id,{listedJobChecked:true});
+    }
     for (const event of waiting) {
       signal?.throwIfAborted();
       const mail = storedMail(event);
@@ -747,11 +803,13 @@ export async function relinkPendingMail(generation = null,signal) {
       const current = [...apps.values()];
       const thread = threads.get(event.threadId)??[];
       const [match,...others] = mailMatches(mail,current,thread,classification.conditionalStatus ? '' : category,senders);
-      if (!match) {
+      const listed = !match && (category==='confirmation' || classification.conditionalStatus) ?
+        await listedJobApplication(mail,!!classification.conditionalStatus,senders,generation,pool) : null;
+      if (!match && !listed) {
         if (settledConfirmation(mail,current,category,senders)) await db.events.update(event.id,{review:false});
         continue;
       }
-      const {app,pending}=match;
+      const {app,pending}=match ?? {app:listed};
       if (pending && await manuallyCorrectedSubmission(app.id)) continue;
       const inferredSubmission=pending&&category!=='confirmation' ? true : undefined;
       if (!await linkStoredMail({...event,category,inferredSubmission},app.id,generation)) continue;
