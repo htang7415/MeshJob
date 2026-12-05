@@ -289,7 +289,7 @@ Warn that exports contain personal data, store them only on a user-chosen device
 
 ### Release builds and updates
 
-`npm run build` keeps the public manifest key used by the GitHub ZIP and unpacked builds. `npm run build:store` produces a Chrome Web Store ZIP whose manifest omits the key. An installed manifest with `update_url` shows automatic Chrome Web Store update messaging in About. Other installs continue to show the manual GitHub Releases check and ZIP update steps.
+`npm run build` keeps the public manifest key used by the GitHub ZIP and unpacked builds, so the extension ID stays the same across updates. MeshJob is distributed on GitHub only. About shows the manual GitHub Releases check and ZIP update steps.
 
 Release numbering restarted at 0.0.1. The update checker on a 1.x install does not consider 0.0.1 newer. To update once by hand, download a backup in **Settings → Data**, replace the files in the existing unpacked folder, and click **Reload** in `chrome://extensions`. Keeping the same extension ID and Chrome profile preserves local data.
 

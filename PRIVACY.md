@@ -11,7 +11,7 @@ MeshJob has no server, account, telemetry or advertising. MeshJob stores your pr
 - **Gmail and Outlook.** With your consent and your own OAuth client, MeshJob signs in through Google or Microsoft and uses the Gmail API or Microsoft Graph to identify the connected account and read mail received after connecting. Access is read-only. MeshJob classifies messages locally and stores limited tracking details such as the subject and a relevant excerpt. If you enable Claude, selected recruiting excerpts may be sent as described above. If you choose to revoke Gmail access when disconnecting, MeshJob calls Google’s token revocation endpoint.
 - **Updates.** **Check for updates** in Settings → About contacts the GitHub Releases API for the latest public version.
 
-The use of information received from Google APIs will adhere to the Chrome Web Store User Data Policy, including the Limited Use requirements.
+The use of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements.
 
 ## Control and deletion
 

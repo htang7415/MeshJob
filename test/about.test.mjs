@@ -15,8 +15,8 @@ class Element {
   nodes() {return [this,...this.children.flatMap(child=>child.nodes())];}
 }
 
-test('store installs omit the ZIP instructions and GitHub update controls',async t=>{
-  const manifest={version:'1.5.7',update_url:'https://clients2.google.com/service/update2/crx'};
+test('About shows the ZIP update steps and checks GitHub Releases',async t=>{
+  const manifest={version:'1.5.7'};
   globalThis.chrome={runtime:{getManifest:()=>manifest}};
   globalThis.Node=Element;
   globalThis.document={createElement:tag=>new Element(tag),createTextNode:text=>new Element('#text',text)};
@@ -27,12 +27,6 @@ test('store installs omit the ZIP instructions and GitHub update controls',async
   });
   const fetchLatest=t.mock.method(globalThis,'fetch',async()=>Response.json({tag_name:'v1.5.7'}));
 
-  const store=about().nodes();
-  assert.ok(store.some(node=>node.textContent==='Chrome Web Store updates MeshJob automatically.'));
-  assert.ok(store.every(node=>!['ol','button','a'].includes(node.tag)));
-  assert.equal(fetchLatest.mock.callCount(),0);
-
-  delete manifest.update_url;
   const unpacked=about().nodes();
   assert.ok(unpacked.some(node=>node.tag==='ol'));
   await unpacked.find(node=>node.tag==='button').click();
