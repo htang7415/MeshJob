@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Recognize Workday's conflict-of-interest prompt about relatives or significant relationships. Match saved former-employee and relatives answers to the employer named in the question.
 - Restore autofill for combined age-18 and US work authorization questions and screening questions that request details only after a Yes.
 - Match saved race subgroups to broader ATS choices, recognize more screening paraphrases, and clear duplicate answers when a user saves or confirms sponsorship.
 - Reuse verified answers for common screening questions, update existing answers when saving equivalent wording in the same scope, and add an offline Answers audit.

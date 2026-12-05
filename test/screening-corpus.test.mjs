@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canonicalAnswerKey, createFillPlan, pickRaceOption } from '../src/form-rules.js';
+import { createFillPlan, jobQuestion, pickRaceOption } from '../src/form-rules.js';
 import { smartRecruitersRaceEntries } from './fixtures/ats-autofill.mjs';
 import { choiceTypes, fakeAnswers, fakeProfile, hybridAnswer, providers, screeningCorpus, usJob } from './fixtures/screening-corpus.mjs';
 import { plannedChoice, screeningField } from '../scripts/answers-audit.mjs';
@@ -62,7 +62,8 @@ for(const row of screeningCorpus) {
     for(const provider of providers) for(const type of choiceTypes) {
       const field=screeningField(row,provider,type);
       const answers=row.topic==='hybrid'?[...fakeAnswers,hybridAnswer]:fakeAnswers;
-      const plan=createFillPlan([field],{answers,job:usJob(provider),profile:fakeProfile});
+      const job=usJob(provider);
+      const plan=createFillPlan([field],{answers,job,profile:fakeProfile});
       const control=provider+' '+type;
       if(row.expected===null||row.providerOnly&&provider!==row.provider) assert.deepEqual(plan,[],control);
       else {
@@ -70,7 +71,7 @@ for(const row of screeningCorpus) {
         assert.equal(plannedChoice(field,plan[0]),optionLabels[row.id]??row.expected,control);
         // Location-dependent legal age, office thresholds and individual citizenship use contextual rules.
         if(row.canonical&&!row.providerOnly&&!row.negativeOnly&&row.derive!=='ageAuthorization'&&!['legalAge','office','citizenship'].includes(row.topic)) {
-          assert.equal(canonicalAnswerKey(field.label),canonicalAnswerKey(row.canonical),control);
+          assert.equal(jobQuestion(field.label,job),jobQuestion(row.canonical,job),control);
         }
       }
     }

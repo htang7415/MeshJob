@@ -516,12 +516,61 @@ test('standard application questions use narrow attestation rules and independen
   assert.equal(pickAttestationOption(['Select One','Yes, I would like to receive communications about the company and future openings','No, please do not contact me about the company and future openings'],'future'),1);
 });
 
+test('Workday fixture labels retain their screening kinds',()=>{
+  const fixtures=[
+    [Object.fromEntries(employerHistoryFields.map(({id,label})=>[id,label])),
+      {rockwell:null,intel:null,contract:null,current:null,crowdstrike:null}],
+    [screeningLabels,{immigration:'immigration',diploma:'diploma',prior:'prior',contractor:'contractor',
+      relatives:'relatives',obligations:'obligations',salary:null}],
+    [nationwideScreening,{prior:'priorRoles',essential:'essential',office:null,authorized:null,now:'sponsorshipNow',
+      future:'sponsorshipFuture',relatives:'relatives',outside:'outside',noncompete:'noncompete',
+      nonsolicit:'nonsolicit',board:'board',sms:null}],
+    [verifiedScreeningLabels('Example Systems'),{employer:'employmentHistory',relationships:'relationships',authorized:null,
+      future:'futureAuthorization',us:null,uk:null,au:null,multi:null,government:'governmentEmployment',military:'activeMilitary',
+      debarment:'debarment',obligations:'roleObligations',clearance:'clearance',relocate:null}],
+    [{veteran:veteranLabel},{veteran:null}]
+  ];
+  for(const [labels,expected] of fixtures) {
+    assert.deepEqual(Object.fromEntries(Object.entries(labels).map(([id,label])=>[id,screeningQuestion(label)?.kind??null])),expected);
+  }
+});
+
+test('employer answers match contextual wording and the hiring company only',()=>{
+  const job={company:'Intel, Inc.',provider:'workday'};
+  const cases=[
+    ['Have you previously worked for this employer?','Have you previously worked for our organization?',
+      'Are you a current or former employee of Intel LLC?','Are you a current or former employee of Ernst & Young?',
+      'are you a current or former employee of ernst young'],
+    ['Do you have relatives working at this company?','Are you related to a current employee of this organization?',
+      'Are you related to a current Intel employee?','Are you related to a current Workday employee?',
+      'are you related to a current workday employee']
+  ];
+  for(const [generic,contextual,named,thirdParty,literal] of cases) {
+    const key=fieldQuestion(generic);
+    const saved={question:generic,questionKey:key,value:'Yes',scope:'company',context:job.company,type:'any',verified:true};
+    const field=label=>({id:'question',label,type:'combobox',options:['Yes','No']});
+    const plan=(label,answers=[saved])=>createFillPlan([field(label)],{job,answers})[0];
+    assert.equal(fieldQuestion(contextual),key);
+    assert.equal(fieldQuestion(named,job),key);
+    assert.notEqual(fieldQuestion(named),key);
+    assert.equal(fieldQuestion(thirdParty,job),literal);
+    assert.equal(plan(contextual)?.authority,'verified');
+    assert.equal(plan(named)?.authority,'verified');
+    assert.equal(reusableAnswer(field(thirdParty),[saved],job),null);
+    assert.equal(plan(thirdParty),undefined);
+    const legacy={...saved,question:thirdParty,value:'No'};
+    assert.equal(plan(thirdParty,[saved,legacy])?.value,'No');
+    assert.equal(reusableAnswer(field(named),[legacy],job),null);
+    assert.notEqual(plan(named,[legacy])?.authority,'verified');
+    assert.equal(learnedAnswerTarget({question:thirdParty,type:'combobox'},job,[])?.question,thirdParty);
+  }
+});
+
 test('Workday screening uses exact scope and positive records for employer-specific questions',()=>{
   const fields=Object.entries(screeningLabels).map(([id,label])=>({id,label,type:id==='salary'?'text':'combobox'}));
   const job={id:'current',company:screeningEmployer,countries:['United States']};
   const answer=(questionKey,value,scope='global',context='')=>({questionKey,value,scope,context,type:'any',verified:true});
   const plan=values=>Object.fromEntries(createFillPlan(fields,{job,...values}).map(row=>[row.id,row.value]));
-  assert.deepEqual(fields.slice(0,-1).map(field=>screeningQuestion(field.label)?.kind),fields.slice(0,-1).map(field=>field.id));
   assert.deepEqual(plan({answers:[answer('Will you now or in the future require employer sponsorship in the United States?','No')],
     profile:{education:[{degree:'Bachelor of Science'}]},applications:[{id:job.id,company:job.company,appliedAt:'2025-01-01'},
       {id:'draft',company:job.company}]}),{});
@@ -639,7 +688,7 @@ test('Workday veteran disclosure distinguishes the four real choices and preserv
   assert.deepEqual(createFillPlan([field],{}),[]);
 });
 test('Workday screening questions, the disability form and its date fill from saved answers and today',()=>{
-  for(const [label,question] of [['Are you at least 18 years of age?','Are you at least 18 years of age?'],['Do you have any relatives employed by Brambles, CHEP or any affiliates?','Do you have relatives working at this company?'],
+  for(const [label,question] of [['Are you at least 18 years of age?','Are you at least 18 years of age?'],['Do you have any relatives employed by this employer?','Do you have relatives working at this company?'],
     ['Are you willing to submit to a background check?','Are you willing to undergo a background check?'],['Will you consent to a drug screening?','Are you willing to take a drug test?'],
     ['Are you currently bound by a non-compete agreement?','Are you bound by a non-compete agreement?']]) assert.equal(fieldQuestion(label),fieldQuestion(question),label);
   assert.notEqual(fieldQuestion('Please describe your family business experience'),fieldQuestion('Do you have relatives working at this company?'));

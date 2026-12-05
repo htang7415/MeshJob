@@ -48,6 +48,26 @@ test('saving equivalent answers updates the existing row and removes same-scope 
   assert.notEqual((await saveAnswer({question:'Will you require sponsorship in the future?',value:'Yes'})).id,timing.id);
 });
 
+test('saving employer answers preserves third-party questions with old generic keys',async()=>{
+  const context='Intel';
+  for(const [generic,hiring,thirdParty] of [
+    ['Have you previously worked for this employer?','Are you a former employee of Intel, Inc.?',
+      'Are you a current or former employee of Ernst & Young?'],
+    ['Do you have relatives working at this company?','Are you related to a current Intel employee?',
+      'Are you related to a current Workday employee?']
+  ]) {
+    const original=await saveAnswer({question:generic,value:'Yes',scope:'company',context});
+    const legacy={...original,id:original.id+'-third-party',question:thirdParty,value:'No'};
+    await db.answers.put(legacy);
+    const updated=await saveAnswer({question:hiring,value:'No',scope:'company',context});
+    assert.equal(updated.id,original.id);
+    assert.deepEqual(await db.answers.get(legacy.id),legacy);
+    const thirdPartyAnswer=await saveAnswer({question:thirdParty,value:'Yes',scope:'company',context});
+    assert.equal(thirdPartyAnswer.id,legacy.id);
+    assert.equal((await db.answers.get(original.id)).value,'No');
+  }
+});
+
 test('save removes duplicate stored field keys without merging unrelated custom keys',async()=>{
   const custom={question:'Preferred shift?',value:'Day',scope:'global',type:'any',verified:true};
   await db.answers.bulkPut([

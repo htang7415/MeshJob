@@ -846,7 +846,9 @@ import { attachmentResult } from './attachment-result.js';
         }
         continue;
       }
-      const entry={...row,label:screeningQuestion(row.label)?.question??row.label,value:readValue(node,row.type),byMeshJob:row.meshJobOwned};
+      const screening=screeningQuestion(row.label);
+      const label=screening?.kind==='relatives'?row.label:screening?.question??row.label;
+      const entry={...row,label,value:readValue(node,row.type),byMeshJob:row.meshJobOwned};
       if(learnable(entry)) answers.push({question:entry.label.slice(0,ANSWER_QUESTION_LIMIT),value:entry.value.slice(0,400),type:row.type,consent:!!row.consent,critical:!!row.critical||workdayConsent(row)});
     }
     return {answers:answers.slice(0,40),files:files.slice(0,6)};

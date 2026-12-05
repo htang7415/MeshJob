@@ -164,7 +164,12 @@ const VETERAN_KEY=questionText(VETERAN_QUESTION);
 const PROTECTED_VETERAN_QUESTION=/^(?:protected veteran status$|are you (?:a )?protected veteran\b|do you identify as (?:one of the following |a )?protected veterans?\b|(?:please )?(?:select|indicate|specify) your protected veteran status\b|if you believe you belong to any of the categories of protected veterans?\b.*\bplease indicate\b)/;
 const screeningTitles=new Map(Object.entries(SCREENING).map(([kind,rule])=>[questionText(rule.question),kind]));
 const relatedEmployee=/^(?:to avoid a conflict of interest we d like to know if you are|are you) related to an? (?:current (.+) employee|(?:current )?employee (?:of|currently working for) (.+))$/;
-const relativeEmployer=/^(?:do you (?:currently )?have (?:any )?(?:relatives?|family members?) (?:that (?:are )?|who (?:are )?)?(?:working for|working at|employed by|employed at|employed with)|do any of your (?:family|family or household|family household|household) members (?:currently )?work (?:at|for)) (.+)$/;
+const relativeEmployer=/^(?:do you (?:currently )?have (?:any )?(?:relatives?(?: or affiliates?)?|family members?) (?:that (?:are )?|who (?:are )?)?(?:working for|working at|employed by|employed at|employed with)|do any of your (?:family|family or household|family household|household) members (?:currently )?work (?:at|for)) (.+)$/;
+const relativeAffiliates=/^do any of your (?:family household|family or household|family|household) members (?:currently )?work as an? (.+) agent or as an? associate of \1 or one of its affiliate companies$/;
+function relativesTarget(wording) {
+  const related=relatedEmployee.exec(wording);
+  return related?.[1]??related?.[2]??relativeEmployer.exec(wording)?.[1]??relativeAffiliates.exec(wording)?.[1];
+}
 const businessPartner=/\b(?:business partner of|(?:company|business|organization) (?:that does business|doing business) with) (.+)$/;
 const conflictEmployer=/\bconflicts? of interest with (.+)$/;
 const screeningPatterns={
@@ -175,7 +180,7 @@ const screeningPatterns={
   relatives:/^(?:do you (?:currently )?have (?:any )?(?:relatives?(?: or affiliates?)?|family members?) (?:that (?:are )?|who (?:are )?)?(?:working for|working at|employed by|employed at|employed with) .+|do any of your (?:family household|family or household|family|household) members (?:currently )?work\b.+)$/,
   businessInterest:/^(?:are you (?:an? )?(?:owner|investor)(?: or (?:an? )?investor)? (?:in|of)|(?:do you (?:have|hold)|i (?:have|hold)) (?:an? |any )?(?:ownership|financial|ownership or financial) (?:interest|stake) in) (?:an? |any )?(?:business partner of|(?:company|business|organization) (?:that does business|doing business) with) (?!.*\b(?:and do you|or are you|if yes|explain)\b).+$/,
   conflict:/^(?:(?:do you|i) have|are you aware of) (?:an? |any )?(?:actual or potential )?conflicts? of interest with (?!.*\b(?:and do you|or are you|if yes|explain)\b).+$/,
-  relationships:/^(?:(?:to help us avoid conflicts? of interest\b.*\bplease indicate if you have)|do you have) (?:any )?relatives or significant relationships with (?:someone|anyone) currently (?:working at|employed by) .+$/,
+  relationships:/^(?:(?:to help us avoid conflicts? of interest\b.*\b)?please indicate if you have|do you have) (?:any )?relatives or significant relationships with (?:someone|anyone) currently (?:working at|employed by) .+$/,
   roleObligations:/^do you have any contractual or other obligations? that (?:will|would|could) (?:restrict or impair|prevent|limit) you from performing (?:this|the) (?:role|job|position)(?: at .+)?$/,
   futureAuthorization:/^(?:do|will|would) you (?:need|require) (?:work|employment) authori[sz]ation in the future$/,
   governmentEmployment:/^(?:are you (?:currently )?(?:serving or have you ever served as a|or have you ever been a|a current or former) government employee|have you (?:ever|previously) (?:worked for (?:the|a) government|been (?:a government employee|employed by (?:the|a) government)))$/,
@@ -286,7 +291,6 @@ const families=[
   ...[[/^are you (?:(?:at least )?(?:18|eighteen)(?: years(?: of age| old)?)?(?: or older)?|over (?:the age of )?18)$/,AGE_18],
     [/^(?:(?:are you (?:willing|able) to|would you be willing to|will you|can you) (?:undergo|submit(?: to)?|complete|take|pass)|(?:do|will) you (?:authorize|consent to)) (?:an? )?(?:pre employment )?background (?:check|screening|investigation)(?: during the hiring process)?$/,'Are you willing to undergo a background check?'],
     [/^(?:(?:are you (?:willing|able) to|would you be willing to|will you|can you) (?:undergo|submit(?: to)?|complete|take)|will you consent to) (?:an? )?(?:pre employment )?drug (?:test|screen|screening)(?: during the hiring process)?$/,'Are you willing to take a drug test?'],
-    [/\b(?:relatives?|family members?|related to)\b.*\b(?:work|works|working|employed|employee|employees)\b/,'Do you have relatives working at this company?'],
     [/^are you (?:currently )?bound by (?:a |any )?non compet(?:e|ition) agreements?$/,'Are you bound by a non-compete agreement?']]
     .map(([pattern,question])=>[text=>/^(?:are|do|have|will|would|can|is)\b/.test(text)&&pattern.test(text)&&text.split(' ').length<=24,questionText(question)]),
   [text=>/^(?:at (?:the )?time of (?:this |your )?application|when you apply) are you (?:at least )?(?:18|eighteen) years (?:of age|old)(?: or older)?$/.test(text),questionText(AGE_18)],
@@ -299,18 +303,20 @@ const families=[
     [/\b(?:race|racial|ethnicity|ethnic)\b/,RACE_KEY],[/\bgender\b/,'What is your gender?']]
     .map(([pattern,question])=>[text=>pattern.test(text)&&EEO_ASK.test(text)&&!QUALIFIED_DISABILITY.test(text)&&(text.split(' ').length<=16||/\bwith which you most closely identify$/.test(text))&&!/\b(?:if yes|if so|explain|why)\b/.test(text),questionText(question)])
 ];
-export const fieldQuestion = value => {
+export const fieldQuestion = (value,job) => {
   const prompt=questionPrompt(value);
   const text=questionText(prompt);
   if (PROTECTED_VETERAN_QUESTION.test(text)) return VETERAN_KEY;
   const country=citizenshipCountry(text);
   if(country) return questionText(citizenQuestion(country));
   const screening=screeningQuestion(value);
+  if(screening?.kind==='relatives'&&!hiringEmployer(relativesTarget(questionText(questionParts(prompt).title)),job)) return text;
   if(screening) return questionText(screening.question);
   const {title}=questionParts(prompt);
   if(multipleQuestions(title)||title.includes('?')&&!/\?\s*[*✱]*$/.test(title)) return text;
   const wording=/\bas required\s*[?.!]*$/i.test(title)?questionText(title.replace(/\bas required\s*[?.!]*$/i,'as needed')):questionText(title);
-  if(employmentQuestion(value)?.pastOnly) return questionText(EMPLOYMENT_HISTORY);
+  const employment=employmentQuestion(value);
+  if(employment?.pastOnly) return hiringEmployer(employment.target,job)?questionText(EMPLOYMENT_HISTORY):text;
   return aliases.get(wording)??families.find(([test])=>test(wording)||test(shortPrompt(wording)))?.[1]??text;
 };
 export const HEARD_QUESTION=questionText('How did you hear about us?');
@@ -613,7 +619,7 @@ export function unsponsoredRight(label,job,answers=[]) {
 // The saved question a form question stands for on this job.
 export function jobQuestion(label,job) {
   const work=workQuestion(label,job);
-  return work?.question?questionText(work.question):fieldQuestion(label);
+  return work?.question?questionText(work.question):fieldQuestion(label,job);
 }
 export const canonicalAnswerKey=(question,questionKey)=>jobQuestion(question||questionKey);
 const KNOWN_ANSWER_KEYS=new Set([
@@ -621,11 +627,17 @@ const KNOWN_ANSWER_KEYS=new Set([
   ...Object.values(SCREENING).map(rule=>questionText(rule.question)),
   ...[REFERRAL_NAME,EMPLOYMENT_HISTORY].map(questionText)
 ]);
-export function knownAnswerKey(question) {
+export function knownAnswerKey(question,job) {
   const work=workQuestion(question);
   if(work?.question) return questionText(work.question);
-  const key=fieldQuestion(question);
+  const key=fieldQuestion(question,job);
   return KNOWN_ANSWER_KEYS.has(key)?key:null;
+}
+const employerAnswerKeys=new Set([EMPLOYMENT_HISTORY,SCREENING.relatives.question].map(questionText));
+export function savedFieldQuestion(answer,job) {
+  const key=fieldQuestion(answer.questionKey,job);
+  // Older answers may have stored the generic key even when their question names another company.
+  return employerAnswerKeys.has(key)&&answer.question?fieldQuestion(answer.question,job):key;
 }
 const US_WORK_KEYS=new Set([authorizationQuestion(US),...[undefined,'now','future'].map(timing=>sponsorshipQuestion(US,timing))]
   .map(questionText));
@@ -848,6 +860,10 @@ const employmentName=value=>normalized(value).replace(/^the /,'')
   .replace(/(?:^| )(?:(?:inc|incorporated|llc|llp|ltd|limited|corp|corporation|co|company|plc|gmbh|ag|sa|usa|united states)(?: |$))+$/,'');
 const companyContains=(a,b)=>!!a&&!!b&&(a===b||words(a).includes(words(b))||words(b).includes(words(a)));
 const thisEmployer=/^(?:us|(?:this|our|the) (?:company|organi[sz]ation|employer|firm|business))$/;
+function hiringEmployer(target,job) {
+  const company=employmentName(job?.company);
+  return thisEmployer.test(target)||!!company&&employmentName(target)===company;
+}
 function employmentQuestion(label) {
   const {title}=questionParts(questionPrompt(label));
   const question=questionText(String(label??'').split('?')[0]);
@@ -944,10 +960,12 @@ function matchingAnswers(field,question,answers,job) {
   const companyReference=company&&new RegExp('\\b(?:this|the|our) (?:company|employer)\\b|\\b'+company+
     '(?: (?:incorporated|inc|llc|llp|limited|ltd|corp|corporation|co|company))?\\b','g');
   const companyQuestion=key=>key.replace(companyReference,'this employer');
-  return answers.filter(answer=>answer.verified && !retiredWorkAnswer(answer.question??answer.questionKey) &&
-    (fieldQuestion(answer.questionKey)===question || knownAnswerKey(answer.question||answer.questionKey)===question ||
-      company&&answer.scope==='company'&&
-      companyQuestion(fieldQuestion(answer.questionKey))===companyQuestion(question)) &&
+  const matchesQuestion=answer=>{
+    const key=savedFieldQuestion(answer,job);
+    return key===question||knownAnswerKey(answer.question||answer.questionKey,job)===question||
+      company&&answer.scope==='company'&&companyQuestion(key)===companyQuestion(question);
+  };
+  return answers.filter(answer=>answer.verified && !retiredWorkAnswer(answer.question??answer.questionKey) && matchesQuestion(answer) &&
     (!field.type||answer.type==='any'||answer.type===field.type) &&
     (answer.scope==='global'&&!applicationOnlyAnswer(answer.question??answer.questionKey) ||
      answer.scope==='company'&&(normalized(answer.context)===normalized(job.company)||company&&employmentName(answer.context)===company) ||
@@ -1141,6 +1159,7 @@ function screeningRule(field,job) {
   const rule=screeningQuestion(field.label);
   if(rule?.scope==='role'&&!job.id) return null;
   if(rule?.companyOnly&&!job.company) return null;
+  if(rule?.kind==='relatives'&&fieldQuestion(field.label,job)!==questionText(rule.question)) return {...rule,question:field.label};
   if(!rule?.roleSpecific) return rule;
   if(!job.company||!job.title) return null;
   return {...rule,question:rule.question+' Role: '+trim(job.requisition||job.url||job.title).slice(0,280),companyOnly:true};
@@ -1199,18 +1218,18 @@ function screeningPlan(field,rule,{profile,answers,job,applications}) {
   const wording=questionText(questionParts(questionPrompt(field.label)).title);
   const related=rule.kind==='relatives'&&relatedEmployee.exec(wording);
   const relative=rule.kind==='relatives'&&relativeEmployer.exec(wording);
-  const employer=related?.[1]??related?.[2]??relative?.[1]??
-    (rule.kind==='businessInterest'?businessPartner.exec(wording)?.[1]:
-      rule.kind==='conflict'?conflictEmployer.exec(wording)?.[1]:null);
+  const employer=rule.kind==='businessInterest'?businessPartner.exec(wording)?.[1]:
+    rule.kind==='conflict'?conflictEmployer.exec(wording)?.[1]:null;
   if(employer&&!thisEmployer.test(employer)&&employmentName(employer)!==employmentName(job.company)) return [];
-  const matching=matchingAnswers(field,questionText(rule.question),answers,job).filter(answer=>
+  const key=rule.kind==='relatives'?fieldQuestion(rule.question,job):questionText(rule.question);
+  const matching=matchingAnswers(field,key,answers,job).filter(answer=>
     rule.scope==='role'?answer.scope==='role':!rule.companyOnly||answer.scope==='company');
   const scoped=matching.filter(answer=>answer.scope!=='global');
   const fact=screeningFact(rule.kind,profile,job,applications);
   const saved=bestAnswer(scoped.length?scoped:matching);
   // An explicit global No can answer the plain current-employee question. Broader definitions and
   // positive answers still require employer-specific evidence.
-  const legacy=(related||relative&&!/\bhousehold\b/.test(wording))&&answers.filter(answer=>
+  const legacy=rule.question===SCREENING.relatives.question&&(related||relative&&!/\bhousehold\b/.test(wording))&&answers.filter(answer=>
     answer.verified&&answer.scope==='global'&&(!answer.type||answer.type==='any'||answer.type===field.type)&&
     questionText(answer.question??answer.questionKey)===questionText(SCREENING.relatives.question));
   const legacyNo=!matching.length&&legacy?.length&&legacy.every(answer=>screeningValue(answer.value)==='no');
@@ -1243,9 +1262,8 @@ function conditionalScreeningAnswer(field,base,followup,context) {
     return entry?.authority==='verified'&&entry.value==='No'?'No':null;
   }
   const employment=employmentQuestion(base);
-  if(employment&&(!employment.pastOnly||!thisEmployer.test(employment.target)&&
-    employmentName(employment.target)!==employmentName(job.company))) return null;
-  const key=knownAnswerKey(base);
+  if(employment&&!employment.pastOnly) return null;
+  const key=employment?fieldQuestion(base,job):knownAnswerKey(base,job);
   return key&&screeningValue(answerFor(question,key,answers,job)?.value)==='no'?'No':null;
 }
 // Use the local date in the format expected by the signature field.
@@ -1457,8 +1475,8 @@ export function createFillPlan(fields,{profile={},answers=[],job={},applications
       const auditor=(field.workday||job.provider==='workday')&&['ernst young','ernst and young'].includes(target);
       const value=auditor&&profile.experience?.some(row=>row.employer)?
         employmentAnswer(employment,{...job,company:employment.target},profile):employmentAnswer(employment,job,profile);
-      if(employment.pastOnly&&value&&(thisEmployer.test(employment.target)||target===employmentName(job.company))) {
-        const saved=matchingAnswers(field,questionText(EMPLOYMENT_HISTORY),answers,job).filter(row=>row.scope!=='global');
+      if(employment.pastOnly&&(value||!hiringEmployer(employment.target,job))) {
+        const saved=matchingAnswers(field,fieldQuestion(field.label,job),answers,job).filter(row=>row.scope!=='global');
         if(saved.length) {
           const answer=bestAnswer(saved);
           return answer&&(!field.options?.length||pickBinaryOption(field.options,answer.value)>=0)?

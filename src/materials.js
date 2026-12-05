@@ -1,6 +1,6 @@
 import { db } from './db.js';
 import { hash, list, normalized, nowISO, trim, uid } from './domain.js';
-import { ANSWER_QUESTION_LIMIT, canonicalAnswerKey, fieldQuestion, knownAnswerKey, oppositeBinary, sponsorshipQuestion, workQuestion } from './form-rules.js';
+import { ANSWER_QUESTION_LIMIT, canonicalAnswerKey, fieldQuestion, knownAnswerKey, oppositeBinary, savedFieldQuestion, sponsorshipQuestion, workQuestion } from './form-rules.js';
 
 async function readPdf(bytes,signal) {
   const pdf=await import(chrome.runtime.getURL('pdf-runtime.mjs'));
@@ -71,17 +71,18 @@ export async function saveAnswer(raw) {
     const scope=['company','global','role'].includes(raw.scope)?raw.scope:old?.scope??'global';
     const context=scope==='global'?'':trim(raw.context??old?.context).slice(0,240);
     const prompt=trim(raw.question).slice(0,ANSWER_QUESTION_LIMIT), work=workQuestion(prompt);
-    const question=work?.negative?work.question:prompt, questionKey=fieldQuestion(question);
+    const job=scope==='company'?{company:context}:undefined;
+    const question=work?.negative?work.question:prompt, questionKey=fieldQuestion(question,job);
     const response=String(raw.value??'').trim().slice(0,6000);
     const value=work?.negative?oppositeBinary(response):response;
     if (!questionKey||!value) throw new Error('Enter a question and answer.');
     if (scope==='company'&&!context) throw new Error('Enter the employer name.');
     if (scope==='role'&&!context) throw new Error('Open a tracked application to save this answer.');
-    const canonical=knownAnswerKey(question);
+    const canonical=knownAnswerKey(question,job);
     const inScope=row=>row.scope===scope&&(scope==='global'||(scope==='company'?
       normalized(row.context)===normalized(context):row.context===context));
-    const equivalent=row=>fieldQuestion(row.questionKey)===questionKey||
-      !!canonical&&knownAnswerKey(row.question||row.questionKey)===canonical;
+    const equivalent=row=>savedFieldQuestion(row,job)===questionKey||
+      !!canonical&&knownAnswerKey(row.question||row.questionKey,job)===canonical;
     const matches=await db.answers.filter(row=>inScope(row)&&equivalent(row)).toArray();
     if(old&&(!inScope(old)||!equivalent(old))&&matches.length)
       throw new Error('An answer for this question already exists in this scope. Edit that answer directly.');
