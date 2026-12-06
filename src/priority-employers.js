@@ -113,6 +113,6 @@ export const leadHealthId=company=>LEAD_HEALTH_PREFIX+company.toLowerCase();
 // Offer only specific recruiting host grants. The Google index keeps its existing explicit consent flow.
 export const LEAD_PERMISSION_ORIGINS={
   IBM:'https://careers.ibm.com',Microsoft:'https://apply.careers.microsoft.com',
-  Oracle:'https://eeho.fa.us2.oraclecloud.com',Uber:'https://jobs.uber.com',Apple:'https://jobs.apple.com',
+  Oracle:'https://eeho.fa.us2.oraclecloud.com',Uber:'https://jobs.uber.com',
   Google:'https://www.google.com','Goldman Sachs':'https://higher.gs.com'
 };

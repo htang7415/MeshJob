@@ -92,6 +92,7 @@ export function officialPosting(value) {
 
 const listLeadAliases={
   Meta:/^meta(?: platforms(?: inc)?)?$/,
+  Apple:/^apple(?: inc)?$/,
   Bloomberg:/^bloomberg(?: l p| lp)?$/,
   Cursor:/^(?:cursor|anysphere(?: inc)?)$/,
   Tesla:/^tesla(?: inc| motors)?$/,
@@ -169,13 +170,12 @@ const aliases={
   Amazon:/^amazon(?: .+)?$|^audible(?: inc)?$/,
   AMD:/^(amd|advanced micro devices(?: inc)?)$/,
   Oracle:/^oracle(?: corporation| america(?: inc)?)?$/,
-  Uber:/^uber(?: technologies(?: inc)?)?$/,
-  Apple:/^apple(?: inc)?$/
+  Uber:/^uber(?: technologies(?: inc)?)?$/
 };
 export const officialEmployerMatches=(identity,company)=>aliases[identity.company]?.test(normalized(company))??false;
 
 // These employers' posting pages cannot be verified directly.
-export const manualOfficialPosting=identity=>['Cursor','Meta','Bloomberg','NTT DATA','Tesla','Dell Technologies'].includes(identity?.company);
+export const manualOfficialPosting=identity=>['Cursor','Meta','Apple','Bloomberg','NTT DATA','Tesla','Dell Technologies'].includes(identity?.company);
 
 const manualListHosts=new Set(routes.filter(([company])=>listLeadAliases[company]&&manualOfficialPosting({company}))
   .flatMap(([,hosts])=>hosts.map(host=>host.replace(/^www\./,''))));

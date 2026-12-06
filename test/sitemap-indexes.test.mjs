@@ -241,7 +241,7 @@ function mockCareerFetch(t,source,fetcher) {
 }
 
 test('robots redirects are unavailable and a network error still blocks the check',async t=>{
-  const source=detectSource('https://jobs.apple.com/en-us/details/990000002-0001/software-engineer');
+  const source=detectSource('https://apply.careers.microsoft.com/careers/job/990000002-software-engineer');
   let mode='redirect', hits=0;
   const opaqueRedirect=()=>Object.defineProperties(Response.error(),{
     type:{value:'opaqueredirect'},clone:{value:opaqueRedirect}
@@ -252,7 +252,7 @@ test('robots redirects are unavailable and a network error still blocks the chec
     hits++;
     if(mode==='network') throw new TypeError('Failed to fetch');
     if(mode==='opaque') return opaqueRedirect();
-    return new Response('User-agent: *\nDisallow: /',{status:301,headers:{location:'https://apple.com/pagenotfound'}});
+    return new Response('User-agent: *\nDisallow: /',{status:301,headers:{location:'https://www.microsoft.com/not-found'}});
   });
   for(mode of ['redirect','opaque']) {
     const fetcher=careerIndexFetch(source,scopedFetch(null,null,source.origin));

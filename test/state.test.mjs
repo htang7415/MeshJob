@@ -2977,32 +2977,32 @@ test('priority employer links recognize exact posting identities for all eleven 
 test('manual career import verifies the same open job, keeps foreign jobs and rejects stale or blocked pages',async()=>{
   const {importOfficialCareerPosting}=await import('../src/service.js');
   const {officialPosting}=await import('../src/official-postings.js');
-  const apple='https://jobs.apple.com/en-us/details/990000002-0001/software-development-engineer';
-  const alias='https://jobs.apple.com/en-us/details/990000002-0001/another-title?utm_source=list';
-  const job={...officialPosting(apple),title:'Development Engineer',company:'Apple'};
+  const url='https://apply.careers.microsoft.com/careers/job/990000002-software-development-engineer';
+  const alias='https://apply.careers.microsoft.com/careers/job/990000002-another-title?utm_source=list';
+  const job={...officialPosting(url),title:'Development Engineer',company:'Microsoft'};
   const tracked=await saveApplication(job,{stage:'Preparing'});
   const originalFetch=globalThis.fetch, originalChrome=globalThis.chrome;
   const requests=[];
   let mode='ok', date='2026-11-30T12:00:00Z', accessible=true;
   globalThis.chrome={permissions:{contains:async()=>accessible}};
-  globalThis.fetch=async url=>{
-    requests.push(url);
-    if(url.endsWith('/robots.txt')) return new Response(mode==='blocked'?'User-agent: *\nDisallow: /en-us/details':'User-agent: *\nAllow: /');
+  globalThis.fetch=async requested=>{
+    requests.push(requested);
+    if(requested.endsWith('/robots.txt')) return new Response(mode==='blocked'?'User-agent: *\nDisallow: /careers/job':'User-agent: *\nAllow: /');
     if(mode==='limited') return new Response('',{status:429,headers:{'Retry-After':'3600'}});
     const row={'@type':'JobPosting',title:job.title,description:'<p>Build and test local software.</p>',
-      hiringOrganization:mode==='missing-company'?undefined:{name:'Apple Inc.'},
+      hiringOrganization:mode==='missing-company'?undefined:{name:'Microsoft Corporation'},
       jobLocation:{address:{addressCountry:mode==='foreign'?'GB':'US',addressRegion:'CA',addressLocality:'Cupertino'}},
-      datePosted:date,url:mode==='wrong-id'?apple.replace('-0001/','-0002/'):apple,
+      datePosted:date,url:mode==='wrong-id'?url.replace('990000002','990000003'):url,
       validThrough:mode==='expired'?'2000-01-01T00:00:00Z':undefined};
     return new Response('<script type="application/ld+json">'+JSON.stringify(row)+'</script>');
   };
   try {
     for(const bad of ['blocked','missing-company','wrong-id','expired']) {
       mode=bad;
-      await assert.rejects(()=>importOfficialCareerPosting(apple));
+      await assert.rejects(()=>importOfficialCareerPosting(url));
     }
     accessible=false;
-    await assert.rejects(()=>importOfficialCareerPosting(apple),/Access was not granted/);
+    await assert.rejects(()=>importOfficialCareerPosting(url),/Access was not granted/);
     accessible=true;
     assert.equal(await db.jobs.count(),1);
     assert.equal((await db.jobs.get(tracked.application.jobId)).official,false);
@@ -3012,11 +3012,11 @@ test('manual career import verifies the same open job, keeps foreign jobs and re
     assert.equal(imported.added,false);
     const before=await db.jobs.get(imported.id);
     assert.equal(before.official,true);
-    assert.equal(before.url,apple);
+    assert.equal(before.url,url);
     date='2026-11-30T12:15:00Z';
     mode='foreign';
     await db.jobs.update(before.id,{hidden:true});
-    await importOfficialCareerPosting(apple);
+    await importOfficialCareerPosting(url);
     assert.equal(await db.jobs.count(),1);
     const after=await db.jobs.get(imported.id);
     assert.equal(after.postedAt,before.postedAt);
@@ -3025,9 +3025,9 @@ test('manual career import verifies the same open job, keeps foreign jobs and re
     assert.equal(after.manual,true);
     assert.equal((await db.applications.get(tracked.application.id)).jobId,after.id);
     mode='limited';
-    await assert.rejects(()=>importOfficialCareerPosting(apple),/429/);
-    await assert.rejects(()=>importOfficialCareerPosting(apple),/Next check after/);
-    assert.equal(requests.filter(url=>url===apple).length,5);
+    await assert.rejects(()=>importOfficialCareerPosting(url),/429/);
+    await assert.rejects(()=>importOfficialCareerPosting(url),/Next check after/);
+    assert.equal(requests.filter(requested=>requested===url).length,5);
     const count=requests.length;
     await assert.rejects(()=>importOfficialCareerPosting('https://cursor.com/careers/software-engineer-pretraining-data'),/verification is unavailable/);
     assert.equal(requests.length,count);
@@ -3315,7 +3315,7 @@ test('scheduled list leads add only ByteDance jobs confirmed by their matching o
 test('manual employers stay unverified list leads even with permission',async()=>{
   const {importOfficialCareerPosting,previewSource,tick}=await import('../src/service.js');
   const {CATALOG,unverifiedListJob}=await import('../src/catalog.js');
-  const {PRIORITY_LEAD_SCAN,SUPPLEMENTAL_EMPLOYERS}=await import('../src/priority-employers.js');
+  const {leadHealthId,LEAD_PERMISSION_ORIGINS,PRIORITY_CAREERS,PRIORITY_LEAD_SCAN,SUPPLEMENTAL_EMPLOYERS}=await import('../src/priority-employers.js');
   const {listLeadEmployer}=await import('../src/official-postings.js');
   const {routedEmployer}=await import('../src/list-lead.js');
   const {discoverVisibility}=await import('../src/discover-visibility.js');
@@ -3323,12 +3323,20 @@ test('manual employers stay unverified list leads even with permission',async()=
   const detail=id=>dell+root+'/en/sites/careers/job/'+id;
   const legacy='https://iawmqy.fa.ocs.oraclecloud.com'+root+'/en/sites/CX_1001/job/900123';
   const tesla='https://www.tesla.com/careers/search/job/engineering-technician-900122';
+  const apple='https://jobs.apple.com/en-us/details/990000002';
+  const appleCareers='https://jobs.apple.com/en-us/search';
   const manual=[
     ['Meta','Meta Platforms Inc.','https://www.metacareers.com/jobs/90000000123'],
     ['Bloomberg','Bloomberg L.P.','https://careers.bloomberg.com/job/detail/90114'],
-    ['Cursor','Anysphere','https://cursor.com/careers/software-engineer-platform']
+    ['Cursor','Anysphere','https://cursor.com/careers/software-engineer-platform'],
+    ['Apple','Apple Inc.',apple]
   ];
-  const unrelated='https://careers.bloomberg.com/job/detail/90115';
+  const unrelated=[
+    ['Bloomberg Industry Group','https://careers.bloomberg.com/job/detail/90115'],
+    ['Apple Bank',apple.replace('990000002','990000003')],
+    ['Applied Materials',apple.replace('990000002','990000004')],
+    ['Applied Intuition',apple.replace('990000002','990000005')]
+  ];
   const previousFetch=globalThis.fetch,previousChrome=globalThis.chrome;
   const employerOrigins=[dell,new URL(legacy).origin,new URL(tesla).origin,...manual.map(([, ,url])=>new URL(url).origin)];
   const visits=[];
@@ -3345,12 +3353,17 @@ test('manual employers stay unverified list leads even with permission',async()=
     if(listEndpoints.includes(url)) return Response.json([lead('Dell Technologies',legacy),lead('Dell',detail('900123')),
       lead('Dell',detail('900124')),lead('Tesla',tesla),
       lead('Tesla Motors','https://www.tesla.com/careers/search/job/900122'),
-      ...manual.map(([,alias,url])=>lead(alias,url)),lead('Bloomberg Industry Group',unrelated)]);
+      ...manual.map(([,alias,url])=>lead(alias,url)),...unrelated.map(([company,url])=>lead(company,url))]);
     if(url.endsWith('/directory.json')) return Response.json({format:'meshjob.directory',version:1,built:'test',boards:[]});
     throw new Error('Unexpected request '+url);
   };
   try {
+    const appleHealth=leadHealthId('Apple');
+    await db.runtime.put({id:appleHealth,error:'Failed to fetch',nextAt:Date.now()-1});
     await tick();
+    assert.equal(await db.runtime.get(appleHealth),undefined);
+    assert.equal(LEAD_PERMISSION_ORIGINS.Apple,undefined);
+    assert.equal(PRIORITY_CAREERS.Apple,appleCareers);
     const scan=await db.runtime.get(PRIORITY_LEAD_SCAN);
     assert.equal(scan.counts['Dell Technologies'],2);
     assert.equal(scan.counts.Tesla,1);
@@ -3376,15 +3389,17 @@ test('manual employers stay unverified list leads even with permission',async()=
       await assert.rejects(importOfficialCareerPosting(url),/Automatic verification is unavailable/);
     }
     for(const [company,aliases] of [['Meta',['meta','meta platforms','meta platforms inc']],
-      ['Bloomberg',['bloomberg','bloomberg lp','bloomberg l p']],['Cursor',['cursor','anysphere','anysphere inc']]]) {
+      ['Bloomberg',['bloomberg','bloomberg lp','bloomberg l p']],['Cursor',['cursor','anysphere','anysphere inc']],
+      ['Apple',['apple','apple inc']]]) {
       for(const alias of aliases) assert.equal(listLeadEmployer(alias),company);
     }
-    for(const company of ['Bloomberg Industry Group','Bloomberg Law']) {
+    for(const company of ['Bloomberg Law',...unrelated.map(([company])=>company)]) {
       assert.equal(listLeadEmployer(company),undefined);
       assert.equal(routedEmployer(company),undefined);
     }
-    assert.equal(discoverVisibility(await db.jobs.where('urls').equals(unrelated).first(),preferences,{at}),'hidden');
-    for(const url of [dell+root+'/en/sites/careers/jobs',legacy.replace(/\/job\/\d+$/,'/jobs'),new URL('/careers/search',tesla).href])
+    for(const [,url] of unrelated)
+      assert.equal(discoverVisibility(await db.jobs.where('urls').equals(url).first(),preferences,{at}),'hidden');
+    for(const url of [dell+root+'/en/sites/careers/jobs',legacy.replace(/\/job\/\d+$/,'/jobs'),new URL('/careers/search',tesla).href,appleCareers])
       await assert.rejects(previewSource({url}),/public job lists or manual entry/);
     await assert.rejects(importOfficialCareerPosting(detail('900123')),/Automatic verification is unavailable/);
     assert.deepEqual(visits.filter(url=>employerOrigins.includes(new URL(url).origin)),[]);
