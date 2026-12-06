@@ -4,13 +4,18 @@ export const workdayMatcherCases={
   skills:[
     ['machine learning','Machine Learning (ML)'],['Kubernetes','Kubernetes (K8s)'],
     ['AWS','Amazon Web Services (AWS)'],['LLM','Large Language Models (LLMs)'],
-    ['PyTorch','PyTorch (Machine Learning Library)']
+    ['PyTorch','PyTorch (Machine Learning Library)'],
+    // 0.0.3 review: kind-of-thing descriptors are not part of the skill name.
+    ['PyTorch','PyTorch (Deep Learning Framework)'],['Pandas','Pandas (Python Package)'],['NumPy','NumPy (Python Package)'],
+    ['React','React.js (JavaScript Library)'],['Git','Git (Version Control System)'],['Django','Django (Web Framework)'],
+    ['Tableau','Tableau (Business Intelligence Software)']
   ],
   pluralSkills:['Kubernetes','Jenkins','Rails','Statistics','Analytics','Microservices','Graphics'],
   distinctSkills:[
     ['LLM','LLM Evaluation'],['Swift','SwiftUI'],['Machine Learning','Maximum Likelihood (ML)'],
     ['Machine Learning','TensorFlow (ML)'],['AWS','Amazon S3 (AWS)'],['SQL','PostgreSQL (SQL)'],
-    ['C','Objective-C (C)'],['Salesforce (Administration)','Salesforce (Development)'],['Excel','Excel (Beginner)']
+    ['C','Objective-C (C)'],['Salesforce (Administration)','Salesforce (Development)'],['Excel','Excel (Beginner)'],
+    ['Machine Learning','TensorFlow (ML Library)'],['AWS','Amazon S3 (AWS Service)'],['Testing','Testing (QA)']
   ],
   masterOptions:[['BS','MS','PhD'],['B.S.','M.S.','Ph.D.'],["Master's Degree (or equivalent)"],['Master (M.S.)']],
   school:{value:'University of Wisconsin-Madison',

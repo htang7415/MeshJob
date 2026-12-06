@@ -1599,7 +1599,9 @@ test('fresh production build runs with only job-site host grants and no credenti
     await dashboard.getByRole('link',{name:'Discover',exact:true}).click();
     const postedAt=new Date().toISOString();
     for(const [id,title,location,company='Fixture Employer'] of [
-      ['local-engineer','Software Engineer','Chicago, Illinois'],
+      // A title no live board posts: this run reads real boards, and a live "Software Engineer" would make the
+      // exact-name lookup below ambiguous.
+      ['local-engineer','Software Engineer, Fixture Ledger','Chicago, Illinois'],
       ['foreign-engineer','Backend Engineer','Tokyo, Japan'],
       ['local-diagnostics','Diagnostics Engineer','Chicago, Illinois'],
       ['company-qualcomm','Circuit Engineer','San Diego, CA','Qualcomm'],
@@ -1629,7 +1631,7 @@ test('fresh production build runs with only job-site host grants and no credenti
     await dashboard.getByRole('dialog',{name:'Preferences'}).waitFor({state:'hidden'});
     await dashboard.getByRole('button',{name:'Diagnostics Engineer',exact:true}).waitFor({state:'hidden'});
     assert.equal(await dashboard.getByRole('button',{name:'Backend Engineer',exact:true}).count(),0);
-    await dashboard.getByRole('button',{name:'Software Engineer',exact:true}).waitFor();
+    await dashboard.getByRole('button',{name:'Software Engineer, Fixture Ledger',exact:true}).waitFor();
     await dashboard.getByRole('button',{name:'Preferences',exact:true}).click();
     await dashboard.getByRole('button',{name:'Remove Software Engineer'}).waitFor();
     await dashboard.getByRole('button',{name:'Remove Data Analyst'}).waitFor();
