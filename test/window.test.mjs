@@ -182,8 +182,11 @@ test('a repeated Workday page keeps earlier jobs open until a verified full read
     : options);
   const partial = await collect(big, {fetcher:repeated, since:window});
   assert.equal(partial.partial, true);
-  await saveSnapshot(big, partial, 0);
-  assert.equal((await db.sources.get(big.id)).lastCompleteAt, before.lastCompleteAt);
+  await saveSnapshot(big, {...partial,etag:'W/"partial"'}, 0);
+  const afterPartial = await db.sources.get(big.id);
+  assert.equal(afterPartial.lastCompleteAt, before.lastCompleteAt);
+  assert.equal(afterPartial.lastFullAt, before.lastFullAt);
+  assert.equal(afterPartial.etag, before.etag);
   assert.equal((await job()).active, true);
   assert.equal((await job()).id, previousId);
   board.jobs.pop();

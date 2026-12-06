@@ -8,12 +8,12 @@ import { BOARD_PROVIDERS, discoveryRank, candidateDetails, listedSince, monitorS
 import { canonicalUrl, checkMinutes, countryName, DISCOVERY_HOURS, earliest, experienceRequirement, freshness, hasJobPath, hash, JOB_DESCRIPTION_LIMIT, lastChecked, levelOf, localSlot, normalized, nowISO, openByMembers, preferenceDecision, publicUrl, SCREENING_VERSION, sponsorshipEvidence, trim, uid, usefulAliases, usStatus } from './domain.js';
 import { analysisEligible, canAnalyze, evaluateCandidate, getClaudePermission, newClaude, scoringKey } from './intelligence.js';
 import { closeSettledActions, MAIL_CHECK_MINUTES, relinkMail, syncMail } from './mail.js';
-import { boardCandidates, collect, detectSource, fetchPublic, jibePostingOf, officialEmployerFeed, postingIdentity, postingOpen, respectCareerRobots, respectWorkdayRobots, oraclePostingOf, smartPostingOf, SourceError, workdayPosting } from './sources.js';
+import { boardCandidates, collect, conditionalReadUntil, detectSource, fetchPublic, jibePostingOf, officialEmployerFeed, postingIdentity, postingOpen, respectCareerRobots, respectWorkdayRobots, oraclePostingOf, smartPostingOf, SourceError, workdayPosting } from './sources.js';
 import { findJob } from './tracker.js';
 import { directoryFrom, mergeDirectory, pruneDirectory, seedDirectory, sweepEvery } from './directory.js';
 import { leadHealthId, LEGACY_XAI_BOARD, matchesTargetEmployer, PRIORITY_BOARDS, PRIORITY_LEAD_SCAN, priorityEmployer, rotateTargetEmployers, SUPPLEMENTAL_EMPLOYERS, supplementalEmployer, TARGET_EMPLOYERS } from './priority-employers.js';
 import { routedEmployer } from './list-lead.js';
-import { matchesJobQuery, queryPreferences, validDate } from './domain.js';
+import { matchesJobQuery, queryPreferences, transientError, validDate } from './domain.js';
 import { jobrightMatchKey, jobrightPosting, sameJobrightJob } from './jobright.js';
 import { repairApplications153 } from './application-repair.js';
 
@@ -944,7 +944,7 @@ export async function ensureDirectory(generation,load=bundledDirectory) {
 }
 // Look at a few due directory boards per tick, one at a time in a lane of their own beside the source checks (Workday
 // looks still count toward Workday's limit of two at once). A board listing a recent job becomes a source.
-const SWEEP_PER_TICK=8, RECENT_MS=DISCOVERY_HOURS*3_600_000;
+const SWEEP_PER_TICK=8, DIRECTORY_DAILY_LIMIT=40, RECENT_MS=DISCOVERY_HOURS*3_600_000;
 const recentEnough=(item,now)=>{const date=item.postedAt||item.ageFloor||item.listedAt;return !date||Date.parse(date)>=now-RECENT_MS;};
 export async function sweepDirectory(config,generation) {
   const lease=await claim('run:sweep','lease',5*60_000,generation);
@@ -961,12 +961,16 @@ export async function sweepDirectory(config,generation) {
   const settle=(id,update)=>guarded(generation,[db.directory],()=>db.directory.update(id,update));
   try {
     const now=Date.now();
-    const tracked=await db.sources.filter(row=>row.enabled&&row.addedBy==='Directory').count();
-    if(tracked>=80) return 0;
+    const cutoff=now-86_400_000;
+    let recentAdded=await db.sources.filter(row=>{
+      if(!row.enabled||row.addedBy!=='Directory') return false;
+      const addedAt=Date.parse(row.addedAt);
+      return addedAt>cutoff&&addedAt<=now;
+    }).count();
     // The next due board is chosen one at a time, leaving out resting platforms and Workday while its two slots are
     // busy, so a run of due Workday boards cannot hold up the others.
     const handled=new Set();
-    while(looked<SWEEP_PER_TICK&&tracked+added<80) {
+    while(looked<SWEEP_PER_TICK&&recentAdded<DIRECTORY_DAILY_LIMIT) {
       const skip=new Set([...paused,...(checking.workday>=WORKDAY_PARALLEL?['workday']:[])]);
       const entry=await db.directory.where('nextAt').belowOrEqual(now)
         .filter(row=>!skip.has(row.provider)&&!resting.has(restKey(row))&&!handled.has(row.id)&&!cooling(row)).first();
@@ -974,7 +978,7 @@ export async function sweepDirectory(config,generation) {
       handled.add(entry.id);
       const workday=entry.provider==='workday';
       let source;
-      try { source={...detectSource(entry.url),name:entry.name||undefined,permitted:workday,etag:entry.etag,modified:entry.modified}; }
+      try { source={...detectSource(entry.url),name:entry.name||undefined,permitted:workday,etag:entry.etag,modified:entry.modified,lastFullAt:entry.lastFullAt}; }
       catch { await guarded(generation,[db.directory],()=>db.directory.delete(entry.id));continue; }
       if(await db.sources.get(source.id)) {await settle(entry.id,{state:'tracked',nextAt:now+30*86_400_000});continue;}
       if(await removedBoard(source.id)) {await settle(entry.id,{state:'removed',nextAt:now+30*86_400_000});continue;}
@@ -985,7 +989,11 @@ export async function sweepDirectory(config,generation) {
         const started=nowISO();
         const read=await collect(source,{fetcher,quick:true});
         const next=now+Math.round(sweepEvery(entry.provider)*(.9+Math.random()*.2));
-        if(read.unchanged) {await settle(entry.id,{sweptAt:nowISO(),nextAt:next,failures:0,error:null});continue;}
+        const sweptAt=nowISO();
+        if(read.unchanged) {
+          await settle(entry.id,{sweptAt,nextAt:Math.min(next,conditionalReadUntil(source)),failures:0,error:null});
+          continue;
+        }
         const fits=read.items.filter(item=>recentEnough(item,now));
         const titles=[...new Set(read.items.map(item=>item.title))].slice(0,5);
         if(fits.length) {
@@ -993,11 +1001,16 @@ export async function sweepDirectory(config,generation) {
           const addedNow=await addSources([{...source,etag:undefined,modified:undefined,name:entry.name||read.items[0]?.company||source.name,auto:true,addedBy:'Directory',matchedAt}],generation)??0;
           added+=addedNow;
           if(addedNow) {
+            if((await db.sources.get(source.id))?.enabled) recentAdded++;
             const rows=await saveSnapshot(source,read,generation,started);
             if(rows?.length) await queueCandidates(rows,source,config,generation);
           }
           await settle(entry.id,{state:'tracked',matchedAt,titles,sweptAt:nowISO(),nextAt:now+30*86_400_000,failures:0,error:null,etag:null,modified:null});
-        } else await settle(entry.id,{titles:titles.length?titles:entry.titles,sweptAt:nowISO(),nextAt:next,etag:read.etag,modified:read.modified,failures:0,error:null});
+        } else {
+          const validators=read.partial?{}:{lastFullAt:sweptAt,etag:read.etag,modified:read.modified};
+          const nextAt=validators.etag||validators.modified?Math.min(next,conditionalReadUntil(validators)):next;
+          await settle(entry.id,{titles:titles.length?titles:entry.titles,sweptAt,nextAt,...validators,failures:0,error:null});
+        }
       } catch(error) {
         if(/Automatic work stopped/.test(error.message)) throw error;
         // A rate limit or outage pauses that platform for this run and comes back within the hour; a board that is gone
@@ -1112,8 +1125,17 @@ async function monitorCareerIndex(source,index,fetcher,generation,signal,started
   let confirmed=source.indexConfirmed??false, verified=0, readable=0;
   const queue=leads.filter(lead=>!seen[lead.id]);
   for(const lead of queue.slice(0,6)) {
+    let item;
     try {
-      const item=await readOfficialCareerPosting(lead.url,generation,signal,{fetcher,usOnly:false});
+      item=await readOfficialCareerPosting(lead.url,generation,signal,{fetcher,usOnly:false});
+    } catch(error) {
+      if(signal?.aborted || error.robots || error.robotsCheck || [401,403,429].includes(error.status) ||
+        error.message==='Automatic work stopped.') throw error;
+      // One slow posting page ends this scan after others answered; it stays queued for the next scan.
+      if(error.name==='TimeoutError' && readable) break;
+      if(transientError(error)) throw error;
+    }
+    if(item) {
       readable++;
       const day=index.name==='Amazon'&&/^[A-Za-z]+\s+\d{1,2}, \d{4}$/.test(lead.publishedDay??'')?
         Date.parse(lead.publishedDay+' UTC'):NaN;
@@ -1127,10 +1149,6 @@ async function monitorCareerIndex(source,index,fetcher,generation,signal,started
         confirmed=true;
         verified+=Number(stored.verified);
       }
-    } catch(error) {
-      // One slow posting page ends this scan after others answered; it stays queued for the next scan.
-      if(error.name==='TimeoutError' && readable && !signal?.aborted) break;
-      if(!error.unconfirmedPosting && (error.robotsCheck || ![404,410].includes(error.status))) throw error;
     }
     seen[lead.id]=now;
     pending.delete(lead.id);

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Read sources with HTTP validators unconditionally at least every six hours during normal checks so stale 304 responses cannot keep new postings hidden.
+- Keep scanning the employer directory as coverage grows, with up to 40 new sources per day.
+- Show matching Meta, Bloomberg, and Cursor jobs from public lists as unverified leads.
+- Keep checking career indexes when an individual posting is unreadable, and resume Apple lead checks when its robots file redirects.
+- Check quiet bundled boards as often as every two hours and keep hourly checks for Greenhouse, Ashby, and Lever.
+
 ## 0.0.3
 
 - Track applications submitted on employers' own application systems (Amazon, Google, Apple and others): a confirmation email naming one Discover job by its ID or full title and company marks it Applied in Tracker, and Amazon's portal success page does too.

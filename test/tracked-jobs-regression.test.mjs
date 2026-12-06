@@ -33,6 +33,17 @@ const officialJob={...named,id:'official-job',active:true,official:true,url:gree
   firstSeenAt:hoursAgo(1/6),postedAt:hoursAgo(4)};
 const visibility=(job,freshnessHours=24,context={})=>discoverVisibility(job,{freshnessHours,maxYears:3},{at,screening:new Set(['official-job']),...context});
 
+test('tracked jobs | an applied Meta list lead stays out of Discover',()=>{
+  const url='https://www.metacareers.com/jobs/90000000123';
+  const job={...wayfairLead,id:'meta-lead',company:'Meta',url,listedAt:hoursAgo(3)};
+  const app={id:'meta-app',jobId:'older-record',company:'Meta Platforms Inc.',title:job.title,
+    url:'https://www.metacareers.com/profile/job_details/90000000123',status:'Applied'};
+  assert.equal(visibility(job),'visible');
+  const tracked=trackedJobs([job],[app]);
+  assert.equal(tracked.get(job.id),app);
+  assert.equal(visibility(job,24,{tracked}),'hidden');
+});
+
 test('Discover | dated Jobright leads must fit the selected posting window', () => {
   assert.equal(visibility({...wayfairLead,listedAt:hoursAgo(43)}),'hidden');
   assert.equal(visibility({...wayfairLead,listedAt:hoursAgo(3)}),'visible');

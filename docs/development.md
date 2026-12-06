@@ -51,6 +51,15 @@ Set `MESHJOB_NATIVE_CHROME=1` and `MESHJOB_BROWSER` to the installed Chrome exec
 
 `scripts/live-directory.mjs` installs the build in a disposable profile and records, minute by minute, how the directory is looked at and which boards become sources (`MESHJOB_HEADED=1`, `MESHJOB_MINUTES`).
 
+## Coverage check
+
+Before a release, paste the read-only exporter into Dashboard DevTools and run the checker on the downloaded JSON. It compares recent matching U.S. jobs on Greenhouse, Ashby, Lever, and SmartRecruiters with the export and reports enabled sources that are stale or need attention.
+
+1. Paste and run the contents of `scripts/coverage-export.js` in the Dashboard DevTools console.
+2. Run `node scripts/coverage-check.mjs <export.json> [--out <file>]`.
+
+The checker stops at the first HTTP 403 or 429. It exits with status 1 for missed postings, unhealthy sources, or board reads it could not complete. Set `MESHJOB_STORAGE_CHECK` to validate the output path when using `--out`.
+
 ## Architecture
 
 MeshJob is a Manifest V3 extension. The service worker handles discovery, scheduled checks, integrations, and state changes. The Dashboard and Side Panel read from local IndexedDB through Dexie. Content scripts detect application pages and handle user-authorized form operations. The build bundles JavaScript with esbuild and packages the PDF parser for local use. [Architecture, interfaces, and storage model](../MeshJob_SPEC.md#9-architecture-and-interfaces)

@@ -49,8 +49,9 @@ export class SourceError extends Error {
     this.retryAfter = retryAfter;
   }
 }
+const redirectResponse = response => response.type==='opaqueredirect' || (response.status>=300 && response.status<400);
 // timeout covers the whole response, body included; single-document board listings pass a longer one (BOARD_LISTING_MS).
-export async function fetchPublic(value, { signal, method = 'GET', body, etag, modified, timeout = 14000, ...other } = {}) {
+export async function fetchPublic(value, { signal, method = 'GET', body, etag, modified, timeout = 14000, redirect = 'error', ...other } = {}) {
   const url = publicUrl(value);
   if (!url) throw new SourceError('The URL is outside supported public HTTPS origins.');
   if (manualListHost(url.hostname)) throw new SourceError('This employer is available through public job lists or manual entry.');
@@ -60,10 +61,11 @@ export async function fetchPublic(value, { signal, method = 'GET', body, etag, m
   if (modified) headers['If-Modified-Since'] = modified;
   const controller = AbortSignal.timeout(timeout);
   const response = await fetch(url.href,{ method, headers, body:body ? JSON.stringify(body) : undefined,
-    redirect:'error', credentials:'omit', referrerPolicy:'no-referrer', cache:'no-store',
+    redirect, credentials:'omit', referrerPolicy:'no-referrer', cache:'no-store',
     signal:signal ? AbortSignal.any([controller,signal]) : controller, ...other });
   if (response.status===206||response.headers.has('content-range')) throw new SourceError('Source returned a partial HTTP response.',response.status);
-  if (!response.ok && response.status !== 304) throw new SourceError('Source returned HTTP ' + response.status,response.status,response.headers.get('retry-after'));
+  if (!response.ok && response.status !== 304 && !(redirect==='manual' && redirectResponse(response)))
+    throw new SourceError('Source returned HTTP ' + response.status,response.status,response.headers.get('retry-after'));
   return response;
 }
 export const BOARD_LISTING_MS = 45_000;
@@ -284,11 +286,12 @@ export async function respectWorkdayRobots(source,fetcher,signal) {
 
 export async function respectCareerRobots(source,fetcher,signal,additionalPaths=[]) {
   let response;
-  try {response=await fetcher(source.origin+'/robots.txt',{signal});}
+  try {response=await fetcher(source.origin+'/robots.txt',{signal,redirect:'manual'});}
   catch(error) {
     if(error.status===404) return;
     error.robotsCheck=true;throw error;
   }
+  if(response.status===404 || redirectResponse(response)) return;
   const groups=[];
   let group={agent:[],rules:[]};
   const flush=()=>{if(group.agent.length) groups.push(group);group={agent:[],rules:[]};};
@@ -834,6 +837,8 @@ async function ashbyHosted(source, fetcher, signal) {
   })) };
 }
 
+export const conditionalReadUntil = source => Date.parse(source.lastFullAt ?? '') + 6 * 3_600_000;
+
 // since: the start of the posting window, for boards read back only that far (readBack).
 export async function collect(source, { fetcher = fetchPublic, signal, full = false, quick = false, since = null, jibeTiming } = {}) {
   let goldmanRole;
@@ -844,7 +849,9 @@ export async function collect(source, { fetcher = fetchPublic, signal, full = fa
   }
   const employerFeed = officialEmployerFeed(source);
   if (source.provider === 'atlassian' || employerFeed) await respectCareerRobots(source,fetcher,signal);
-  const options = {signal, ...(full ? {} : {etag:source.etag,modified:source.modified})};
+  // A 304 cannot extend the lifetime of a validator past the last complete response body.
+  const conditional = !full && Date.now() < conditionalReadUntil(source);
+  const options = {signal, ...(conditional ? {etag:source.etag,modified:source.modified} : {})};
   // A whole board in one response (SpaceX's Greenhouse board is about 3 MB) can take longer than one page.
   const listingOptions = employerFeed || ['greenhouse','ashby','lever','atlassian'].includes(source.provider) ?
     {...options,timeout:BOARD_LISTING_MS} : options;
@@ -859,7 +866,10 @@ export async function collect(source, { fetcher = fetchPublic, signal, full = fa
     if (source.provider !== 'ashby' || error.status !== 404) throw error;
     response = null;
   }
-  if (response?.status === 304) return { unchanged:true };
+  if (response?.status === 304) {
+    if (!options.etag && !options.modified) throw new SourceError('Source returned HTTP 304 to an unconditional read.',304);
+    return { unchanged:true };
+  }
   let items;
   if (!response) items = (await ashbyHosted(source,fetcher,signal)).items;
   else if (source.provider === 'atlassian') {

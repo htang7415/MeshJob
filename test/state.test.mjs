@@ -6,7 +6,7 @@ import { runInNewContext } from 'node:vm';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { db, settings, updateSettings } from '../src/db.js';
 import { hash, matchesJobQuery, normalized, nowISO, preferenceDecision } from '../src/domain.js';
-import { retainRecords, saveSnapshot, sourceFailure } from '../src/discovery.js';
+import { monitorSource, retainRecords, saveSnapshot, sourceFailure } from '../src/discovery.js';
 import { appendEvent, applicationHistory, changeStage, channelSources, deleteApplication, findJob, levelRanges, platformJobIndex, repairBoardSlugCompanies, repairWorkdayChromeCompanies, repairWorkdayCompanies, saveApplication, trackedJobs, undoEvent } from '../src/tracker.js';
 import { repairApplications151 } from '../src/application-repair.js';
 import { applicationCSV, csvPreview, importApplicationCSV, makeBackup, previewBackup, restoreBackup } from '../src/portability.js';
@@ -17,6 +17,7 @@ import { analyze } from '../src/stats.js';
 import { materialFor, storeMaterial, versionLabel } from '../src/materials.js';
 import { candidateBatch, completeScreening } from '../src/service.js';
 import { mailCorpus, mailFixtures, nvidiaConfirmation, nvidiaTitle } from './fixtures/mail.mjs';
+import { beaconReposts, megazonePostings } from './fixtures/ashby-recall.mjs';
 import { seededRandom } from '../scripts/discover-bench.mjs';
 
 beforeEach(async()=>{await db.open();await Promise.all(db.tables.map(table=>table.clear()));});
@@ -256,6 +257,69 @@ test('a new board adds no backlog and a same-role relisting is a repost',async()
   const fresh=jobs.find(job=>job.externalId==='4');
   assert.equal(fresh.repost,false);assert.equal(freshness(fresh,24),'detected');
 });
+test('a legacy Beacon AI board stores reposts under their new Ashby IDs and preserves the old closed records',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-06T00:20:00Z')});
+  await updateSettings({preferences:{titles:['Software Engineer']}});
+  const board={...detectSource('https://jobs.ashbyhq.com/beaconai'),auto:true,etag:'W/"beacon"',
+    matchedAt:'2026-12-01T00:03:52.871Z',lastCompleteAt:'2026-12-05T23:34:23.217Z',fetched:false};
+  const closed=beaconReposts.map(({oldId,closedAt,posting})=>{
+    const key=board.id+':'+oldId, url=board.url+'/'+oldId;
+    return {id:oldId,key,keys:[key],url,urls:[url],title:posting.title,location:posting.location,active:false,closedAt,
+      sourceIds:[board.id],members:{[board.id]:{key,official:true,active:false}}};
+  });
+  await db.sources.add(board);
+  await db.jobs.bulkAdd(closed);
+  const fetcher=t.mock.fn(async (url,{etag,modified})=>{
+    assert.equal(url,board.endpoint);
+    assert.equal(etag,undefined);
+    assert.equal(modified,undefined);
+    return Response.json({jobs:beaconReposts.map(row=>row.posting)},{headers:{etag:board.etag}});
+  });
+  assert.equal(await monitorSource(board,{generation:0,fetcher}),beaconReposts.length);
+  assert.equal(fetcher.mock.callCount(),1);
+  for(const job of closed) assert.deepEqual(await db.jobs.get(job.id),job);
+  const active=await db.jobs.where('sourceIds').equals(board.id).filter(job=>job.active).toArray();
+  assert.deepEqual(active.map(job=>job.externalId).sort(),beaconReposts.map(({posting})=>posting.jobUrl.split('/').at(-1)).sort());
+  assert.ok(active.every(job=>job.repost&&job.members[board.id].active));
+  assert.equal((await db.sources.get(board.id)).lastFullAt,nowISO());
+});
+test('repeated Ashby 304s cannot reset the six-hour deadline for a full read',async t=>{
+  const start=Date.parse('2026-12-03T20:00:00Z'), minute=60_000;
+  t.mock.timers.enable({apis:['Date'],now:start});
+  await updateSettings({preferences:{titles:['Full Stack Engineer','AI FDE']}});
+  const board={...detectSource('https://jobs.ashbyhq.com/megazone'),auto:true,matchedAt:'2026-11-25T17:25:21.156Z'};
+  await db.sources.add(board);
+  const validators={etag:'W/"same"','last-modified':'Thu, 03 Dec 2026 20:00:00 GMT'};
+  const requests=[];
+  t.mock.method(globalThis,'fetch',async (url,{headers})=>{
+    assert.equal(url,board.endpoint);
+    const sent=[headers['If-None-Match'],headers['If-Modified-Since']];
+    requests.push(sent);
+    if(sent.some(Boolean)) return new Response(null,{status:304,headers:validators});
+    const jobs=Date.now()===start?megazonePostings.slice(0,1):megazonePostings;
+    return Response.json({jobs},{headers:validators});
+  });
+  const check=async()=>monitorSource(await db.sources.get(board.id),{generation:0});
+  assert.equal(await check(),1);
+  const firstFullAt=nowISO();
+  for(const minutes of [30,345]) {
+    t.mock.timers.setTime(start+minutes*minute);
+    assert.equal(await check(),0);
+    const saved=await db.sources.get(board.id);
+    assert.equal(saved.lastCompleteAt,nowISO());
+    assert.equal(saved.lastFullAt,firstFullAt);
+    assert.equal(saved.nextAt,start+Math.min(minutes+30,360)*minute);
+    assert.equal(await db.jobs.count(),1);
+  }
+  t.mock.timers.setTime(start+360*minute);
+  assert.equal(await check(),2);
+  assert.deepEqual(requests,[[undefined,undefined],[validators.etag,validators['last-modified']],
+    [validators.etag,validators['last-modified']],[undefined,undefined]]);
+  assert.equal((await db.sources.get(board.id)).lastFullAt,nowISO());
+  const added=await db.jobs.filter(job=>job.url===megazonePostings[1].jobUrl).first();
+  assert.equal(added.active,true);
+  assert.equal(added.repost,false);
+});
 test('repost flags match the pairwise rule across randomized board snapshots',async t=>{
   const at=Date.now(), day=86_400_000;
   t.mock.method(Date,'now',()=>at);
@@ -493,6 +557,76 @@ test('directory promotion uses recent openings regardless of display preferences
   assert.equal((await row('old')).nextAt,0,'a resting platform is skipped');
   assert.equal(await db.jobs.count(),2,'promoted boards store their recent openings with a wanted title, without another fetch');
   assert.equal((await db.jobs.toArray())[0].official,true);
+});
+test('directory 304s leave the deadline for a Last-Modified recheck in place',async t=>{
+  const {sweepDirectory}=await import('../src/service.js');
+  const {entryOf}=await import('../src/directory.js');
+  const start=Date.parse('2026-12-03T20:00:00Z');
+  t.mock.timers.enable({apis:['Date'],now:start});
+  t.mock.method(Math,'random',()=>0);
+  const config=await updateSettings({preferences:{titles:['AI FDE']}});
+  const entry={...entryOf('https://jobs.ashbyhq.com/megazone'),nextAt:start};
+  await db.directory.add(entry);
+  const previousChrome=globalThis.chrome;
+  globalThis.chrome={permissions:{contains:async()=>true}};
+  t.after(()=>{globalThis.chrome=previousChrome;});
+  const modified='Thu, 03 Dec 2026 20:00:00 GMT', headers={'last-modified':modified};
+  const requests=[];
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    assert.equal(url,detectSource(entry.url).endpoint);
+    const sent=options.headers['If-Modified-Since'];
+    requests.push(sent);
+    if(sent) return new Response(null,{status:304,headers});
+    return Response.json({jobs:Date.now()===start?[]:megazonePostings.slice(1)},{headers});
+  });
+  const sweep=()=>sweepDirectory(config,config.generation);
+  assert.equal(await sweep(),0);
+  const baseline=await db.directory.get(entry.id);
+  t.mock.timers.setTime(baseline.nextAt);
+  assert.equal(await sweep(),0);
+  const unchanged=await db.directory.get(entry.id);
+  assert.equal(unchanged.lastFullAt,baseline.lastFullAt);
+  assert.equal(unchanged.nextAt,start+6*3_600_000);
+  t.mock.timers.setTime(unchanged.nextAt);
+  assert.equal(await sweep(),1);
+  assert.deepEqual(requests,[undefined,modified,undefined]);
+  assert.equal((await db.jobs.toArray())[0].url,megazonePostings[1].jobUrl);
+});
+test('directory keeps sweeping past 419 sources and caps enabled additions in the last day at 40',async t=>{
+  const {sweepDirectory}=await import('../src/service.js');
+  const {entryOf}=await import('../src/directory.js');
+  const config=await updateSettings(current=>({...current,mode:'Active'}));
+  const now=Date.now(), day=86_400_000;
+  await db.sources.bulkPut(Array.from({length:419},(_,i)=>({
+    ...detectSource('https://job-boards.greenhouse.io/existing'+i),addedBy:'Directory',
+    addedAt:new Date(now-(i<39?day/2:2*day)).toISOString()
+  })));
+  await db.sources.put({...detectSource('https://job-boards.greenhouse.io/disabled'),addedBy:'Directory',
+    enabled:false,addedAt:new Date(now).toISOString()});
+  await db.sources.put({...detectSource('https://job-boards.greenhouse.io/manual'),addedBy:'You',addedAt:new Date(now).toISOString()});
+  const entries=['first','second'].map((name,i)=>({...entryOf('https://job-boards.greenhouse.io/'+name),nextAt:now-2+i}));
+  await db.directory.bulkPut(entries);
+  const previousChrome=globalThis.chrome;
+  globalThis.chrome={permissions:{contains:async()=>true}};
+  t.after(()=>{globalThis.chrome=previousChrome;});
+  const seen=[];
+  t.mock.method(globalThis,'fetch',async url=>{
+    const tenant=/boards\/([^/]+)\/jobs/.exec(url)[1];
+    seen.push(tenant);
+    return Response.json({jobs:[{id:1,internal_job_id:1,title:'Software Engineer',first_published:new Date(now).toISOString(),
+      absolute_url:'https://job-boards.greenhouse.io/'+tenant+'/jobs/1',location:{name:'New York, NY'}}]});
+  });
+  assert.equal(await sweepDirectory(config,config.generation),1);
+  assert.equal((await db.directory.get(entries[0].id)).state,'tracked');
+  const directory=await db.directory.toArray();
+  assert.deepEqual(await db.directory.get(entries[1].id),entries[1]);
+  assert.equal(await sweepDirectory(config,config.generation),0);
+  assert.deepEqual(await db.directory.toArray(),directory);
+  assert.deepEqual(seen,['first']);
+  await db.sources.update(detectSource('https://job-boards.greenhouse.io/existing0').id,
+    {addedAt:new Date(now-day-1).toISOString()});
+  assert.equal(await sweepDirectory(config,config.generation),1);
+  assert.deepEqual(seen,['first','second']);
 });
 test('manual tracking changes survive backups and deletion retains the job and mail deduplication',async()=>{
   const {application}=await saveApplication(fixtureJob,{stage:'Preparing'});
@@ -3178,16 +3312,25 @@ test('scheduled list leads add only ByteDance jobs confirmed by their matching o
   } finally { globalThis.fetch=beforeFetch;globalThis.chrome=beforeChrome; }
 });
 
-test('Dell and Tesla stay unverified list leads even with permission',async()=>{
+test('manual employers stay unverified list leads even with permission',async()=>{
   const {importOfficialCareerPosting,previewSource,tick}=await import('../src/service.js');
   const {CATALOG,unverifiedListJob}=await import('../src/catalog.js');
-  const {PRIORITY_LEAD_SCAN}=await import('../src/priority-employers.js');
+  const {PRIORITY_LEAD_SCAN,SUPPLEMENTAL_EMPLOYERS}=await import('../src/priority-employers.js');
+  const {listLeadEmployer}=await import('../src/official-postings.js');
+  const {routedEmployer}=await import('../src/list-lead.js');
+  const {discoverVisibility}=await import('../src/discover-visibility.js');
   const dell='https://enterpriseplatform.dell.com', root='/hcmUI/CandidateExperience', title='Platform Engineer';
   const detail=id=>dell+root+'/en/sites/careers/job/'+id;
   const legacy='https://iawmqy.fa.ocs.oraclecloud.com'+root+'/en/sites/CX_1001/job/900123';
   const tesla='https://www.tesla.com/careers/search/job/engineering-technician-900122';
+  const manual=[
+    ['Meta','Meta Platforms Inc.','https://www.metacareers.com/jobs/90000000123'],
+    ['Bloomberg','Bloomberg L.P.','https://careers.bloomberg.com/job/detail/90114'],
+    ['Cursor','Anysphere','https://cursor.com/careers/software-engineer-platform']
+  ];
+  const unrelated='https://careers.bloomberg.com/job/detail/90115';
   const previousFetch=globalThis.fetch,previousChrome=globalThis.chrome;
-  const employerOrigins=[dell,new URL(legacy).origin,new URL(tesla).origin];
+  const employerOrigins=[dell,new URL(legacy).origin,new URL(tesla).origin,...manual.map(([, ,url])=>new URL(url).origin)];
   const visits=[];
   const listEndpoints=CATALOG.filter(row=>row.tenant.startsWith('SimplifyJobs/')).map(row=>row.endpoint);
   const delta=()=>Math.floor(Date.now()/1000)-60;
@@ -3201,7 +3344,8 @@ test('Dell and Tesla stay unverified list leads even with permission',async()=>{
     visits.push(url);
     if(listEndpoints.includes(url)) return Response.json([lead('Dell Technologies',legacy),lead('Dell',detail('900123')),
       lead('Dell',detail('900124')),lead('Tesla',tesla),
-      lead('Tesla Motors','https://www.tesla.com/careers/search/job/900122')]);
+      lead('Tesla Motors','https://www.tesla.com/careers/search/job/900122'),
+      ...manual.map(([,alias,url])=>lead(alias,url)),lead('Bloomberg Industry Group',unrelated)]);
     if(url.endsWith('/directory.json')) return Response.json({format:'meshjob.directory',version:1,built:'test',boards:[]});
     throw new Error('Unexpected request '+url);
   };
@@ -3217,11 +3361,54 @@ test('Dell and Tesla stay unverified list leads even with permission',async()=>{
     const teslaJobs=await db.jobs.filter(row=>row.company==='Tesla').toArray();
     assert.equal(teslaJobs.length,1);
     assert.equal(teslaJobs[0].official,false);
+    assert.equal(new Set(SUPPLEMENTAL_EMPLOYERS).size,SUPPLEMENTAL_EMPLOYERS.length);
+    const at=Date.now(), preferences={freshnessHours:24,titles:[title]};
+    for(const [company,alias,url] of manual) {
+      assert.equal(scan.counts[company],1);
+      assert.equal(routedEmployer(alias),company);
+      const job=await db.jobs.where('urls').equals(url).first();
+      assert.equal(job?.company,company);
+      assert.ok(unverifiedListJob(job));
+      assert.equal(discoverVisibility(job,preferences,{at}),'visible');
+      assert.equal(discoverVisibility(job,{...preferences,titles:['Accountant']},{at}),'hidden');
+      assert.equal(discoverVisibility({...job,location:'Toronto, Canada'},preferences,{at}),'hidden');
+      assert.equal(discoverVisibility(job,preferences,{at:at+25*3_600_000}),'hidden');
+      await assert.rejects(importOfficialCareerPosting(url),/Automatic verification is unavailable/);
+    }
+    for(const [company,aliases] of [['Meta',['meta','meta platforms','meta platforms inc']],
+      ['Bloomberg',['bloomberg','bloomberg lp','bloomberg l p']],['Cursor',['cursor','anysphere','anysphere inc']]]) {
+      for(const alias of aliases) assert.equal(listLeadEmployer(alias),company);
+    }
+    for(const company of ['Bloomberg Industry Group','Bloomberg Law']) {
+      assert.equal(listLeadEmployer(company),undefined);
+      assert.equal(routedEmployer(company),undefined);
+    }
+    assert.equal(discoverVisibility(await db.jobs.where('urls').equals(unrelated).first(),preferences,{at}),'hidden');
     for(const url of [dell+root+'/en/sites/careers/jobs',legacy.replace(/\/job\/\d+$/,'/jobs'),new URL('/careers/search',tesla).href])
       await assert.rejects(previewSource({url}),/public job lists or manual entry/);
     await assert.rejects(importOfficialCareerPosting(detail('900123')),/Automatic verification is unavailable/);
     assert.deepEqual(visits.filter(url=>employerOrigins.includes(new URL(url).origin)),[]);
   } finally {globalThis.fetch=previousFetch;globalThis.chrome=previousChrome;}
+});
+
+test('the old Cursor Ashby board still goes dormant on sustained 404s',async t=>{
+  const {runSource}=await import('../src/service.js');
+  const source=detectSource('https://jobs.ashbyhq.com/anysphere');
+  await db.sources.put({...source,name:'Cursor',auto:true,failingSince:new Date(Date.now()-2*86_400_000).toISOString()});
+  const previousChrome=globalThis.chrome;
+  globalThis.chrome={permissions:{contains:async()=>true}};
+  t.after(()=>{globalThis.chrome=previousChrome;});
+  const visits=[];
+  t.mock.method(globalThis,'fetch',async url=>{
+    visits.push(url);
+    assert.ok([source.endpoint,source.url].includes(url));
+    return new Response('',{status:404});
+  });
+  await assert.rejects(runSource(source.id),{status:404});
+  const current=await db.sources.get(source.id);
+  assert.equal(current.dormant,true);
+  assert.equal(current.errorStatus,404);
+  assert.deepEqual(visits,[source.endpoint,source.url]);
 });
 
 test('Microsoft list leads and Claude results converge on one verified job per requisition',async()=>{
@@ -3283,7 +3470,7 @@ test('Microsoft list leads and Claude results converge on one verified job per r
     await tick();
     const first=await db.jobs.where('urls').equals(official).first();
     assert.ok(first,(await db.runtime.get(healthId))?.error);
-    assert.equal(await db.jobs.count(),2);
+    assert.equal(await db.jobs.filter(job=>job.official).count(),2);
     assert.equal(first.url,official);
     assert.equal(first.official,true);
     assert.equal(first.postedAt,null);
@@ -3304,7 +3491,7 @@ test('Microsoft list leads and Claude results converge on one verified job per r
     assert.equal(extra.verified,1);
     assert.equal(searches,1);
     assert.equal(hits.filter(url=>url===other).length,1);
-    assert.equal(await db.jobs.count(),3);
+    assert.equal(await db.jobs.filter(job=>job.official).count(),3);
     assert.equal(await db.jobs.where('urls').equals(official).count(),1);
     assert.equal((await db.jobs.get(first.id)).dateEvidence.date,date);
     gone=true;
@@ -3376,9 +3563,11 @@ test('one job-list scan covers priority employers with independent permissions a
     await updateSettings({onboarded:true,mode:'Active',dailySearch:false,preferences:{titles:[]}});
     await tick();
     const jobs=await db.jobs.toArray();
-    assert.deepEqual(jobs.map(job=>job.company).sort(),['Microsoft','Microsoft','Oracle']);
+    const verified=jobs.filter(job=>job.official);
+    assert.deepEqual(verified.map(job=>job.company).sort(),['Microsoft','Microsoft','Oracle']);
+    assert.deepEqual(jobs.filter(job=>!job.official).map(job=>job.company).sort(),['Apple','Meta','Uber']);
     assert.match(jobs.find(job=>job.url===urls.Microsoft+'6').attribution,/SpeedyApply/);
-    assert.equal(jobs.every(job=>job.official&&job.supplemental),true);
+    assert.equal(verified.every(job=>job.supplemental),true);
     assert.equal(hits.filter(url=>url===urls.Microsoft).length,1);
     assert.equal(hits.includes(officialPosting(urls.Uber).url),true);
     assert.equal(hits.some(url=>/metacareers|www\.google\.com|jobs\.apple\.com|jobright\.ai/.test(url)),false);

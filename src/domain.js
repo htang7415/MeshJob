@@ -725,9 +725,10 @@ export function matchesJobWords(searchable,words) {
 }
 
 // Boards with a recent match keep their interval, with a 30-minute minimum for automatic boards outside the priority list.
-// Quiet boards slow down to every hour where an unchanged board answers 304 (Greenhouse, Ashby, Lever), or every 6
-// hours elsewhere. Feeds keep their interval. User-added boards start at their interval (spec 3.2).
-export const AUTO_MINUTES = 30, QUIET_MINUTES = 360, QUIET_CHEAP_MINUTES = 60;
+// Quiet boards slow down to every hour where an unchanged board answers 304 (Greenhouse, Ashby, Lever), every two
+// hours for other bundled automatic boards, or every six hours elsewhere. Feeds keep their interval.
+// User-added boards start at their interval (spec 3.2).
+export const AUTO_MINUTES = 30, QUIET_MINUTES = 360, QUIET_CHEAP_MINUTES = 60, QUIET_BUNDLED_MINUTES = 120;
 const FEED_CHECKS = new Set(['github','hn','rss','careers']);
 const CHEAP_CHECKS = new Set(['greenhouse','ashby','lever']);
 export function checkMinutes(source, now = Date.now()) {
@@ -736,7 +737,9 @@ export function checkMinutes(source, now = Date.now()) {
   if (FEED_CHECKS.has(source.provider)) return base;
   const since = Date.parse(source.matchedAt || (source.auto ? '' : source.addedAt) || '');
   if (since > now - 14 * 86_400_000) return source.auto ? Math.max(base, AUTO_MINUTES) : base;
-  return Math.max(base, CHEAP_CHECKS.has(source.provider) ? QUIET_CHEAP_MINUTES : QUIET_MINUTES);
+  const bundled = source.auto && ['Bundled discovery','Priority employers'].includes(source.addedBy);
+  const quiet = CHEAP_CHECKS.has(source.provider) ? QUIET_CHEAP_MINUTES : bundled ? QUIET_BUNDLED_MINUTES : QUIET_MINUTES;
+  return Math.max(base, quiet);
 }
 // The last successful check: a complete read, or Workday's newest-pages check between complete reads.
 // A job is open while its employer's own board lists it: lists and feeds decide only for jobs no official board has, so a

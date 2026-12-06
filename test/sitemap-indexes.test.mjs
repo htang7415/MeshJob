@@ -1,12 +1,12 @@
 import 'fake-indexeddb/auto';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { careerIndex, readCareerIndex } from '../src/career-indexes.js';
+import { careerIndex, careerIndexFetch, readCareerIndex } from '../src/career-indexes.js';
 import { db } from '../src/db.js';
 import { DISCOVERY_EMPLOYERS, PUBLIC_CAREER_INDEXES } from '../src/default-job-boards.js';
 import { officialEmployerMatches, officialPosting } from '../src/official-postings.js';
-import { runSource, tick } from '../src/service.js';
-import { detectSource, jsonPostings } from '../src/sources.js';
+import { runSource, scopedFetch, tick } from '../src/service.js';
+import { collect, detectSource, jsonPostings, respectCareerRobots } from '../src/sources.js';
 
 const fixtures=[
   ['Netflix','https://explore.jobs.netflix.net','/careers/sitemap.xml?domain=netflix.com&microsite=netflix.com',
@@ -239,6 +239,89 @@ function mockCareerFetch(t,source,fetcher) {
   globalThis.chrome={permissions:{contains:async ({origins})=>origins.every(origin=>origin===source.origin+'/*')}};
   t.after(()=>{globalThis.chrome=previous;});
 }
+
+test('robots redirects are unavailable and a network error still blocks the check',async t=>{
+  const source=detectSource('https://jobs.apple.com/en-us/details/990000002-0001/software-engineer');
+  let mode='redirect', hits=0;
+  const opaqueRedirect=()=>Object.defineProperties(Response.error(),{
+    type:{value:'opaqueredirect'},clone:{value:opaqueRedirect}
+  });
+  mockCareerFetch(t,source,async (url,options)=>{
+    assert.equal(url,source.origin+'/robots.txt');
+    assert.equal(options.redirect,'manual');
+    hits++;
+    if(mode==='network') throw new TypeError('Failed to fetch');
+    if(mode==='opaque') return opaqueRedirect();
+    return new Response('User-agent: *\nDisallow: /',{status:301,headers:{location:'https://apple.com/pagenotfound'}});
+  });
+  for(mode of ['redirect','opaque']) {
+    const fetcher=careerIndexFetch(source,scopedFetch(null,null,source.origin));
+    assert.equal(await respectCareerRobots(source,fetcher),undefined);
+    assert.equal(await respectCareerRobots(source,fetcher),undefined);
+  }
+  assert.equal(hits,2);
+  mode='network';
+  await assert.rejects(respectCareerRobots(source,scopedFetch(null,null,source.origin)),
+    error=>error instanceof TypeError&&error.robotsCheck===true);
+});
+
+for(const [name,badPath,goodPath,company] of [
+  ['Deere & Company','/careers/job/801-engineer-usa?domain=johndeere.com',
+    '/careers/job/802-engineer-usa?domain=johndeere.com','John Deere'],
+  ['Eli Lilly','/us/en/job/R-801/'+('engineer-'.repeat(55))+'usa','/us/en/job/R-802/Software-Engineer','Eli Lilly']
+]) {
+  test(name+' marks an unreadable posting seen and verifies the next posting',async t=>{
+    const source=indexFor(name);
+    const [bad,good]=[badPath,goodPath].map(path=>source.origin+path);
+    const html=url=>detail({url,title:'Engineer',company});
+    if(name==='Deere & Company') {
+      const posting=officialPosting(bad).url;
+      await assert.rejects(collect(detectSource(posting),{fetcher:async()=>new Response(html(posting).repeat(2))}),
+        /duplicate provider IDs/);
+    } else assert.throws(()=>detectSource(bad),/Enter a supported public HTTPS URL/);
+    const visits=[];
+    mockCareerFetch(t,source,async url=>{
+      if(url===source.origin+'/robots.txt') return new Response(allowAll);
+      if(url===source.endpoint) return new Response(urlset([bad,'2026-12-05'],[good,'2026-12-04']));
+      visits.push(url);
+      assert.ok(url===bad||url===good);
+      return new Response(url===bad?html(url).repeat(2):html(url));
+    });
+    await db.sources.put(source);
+    assert.equal(await runSource(source.id,{generation:0}),1);
+    const current=await db.sources.get(source.id);
+    assert.equal(current.error,null);
+    assert.ok(current.indexSeen[officialPosting(bad).id]);
+    assert.ok(current.indexSeen[officialPosting(good).id]);
+    assert.deepEqual(visits,name==='Deere & Company'?[bad,good]:[good]);
+    visits.length=0;
+    assert.equal(await runSource(source.id,{generation:0}),0);
+    assert.deepEqual(visits,[]);
+  });
+}
+
+test('a posting 429 ends its career index scan and leaves the lead queued',async t=>{
+  const source=indexFor('Deere & Company');
+  const [limited,next]=[901,902].map(id=>source.origin+'/careers/job/'+id+'-engineer-usa?domain=johndeere.com');
+  const visits=[];
+  mockCareerFetch(t,source,async url=>{
+    if(url===source.origin+'/robots.txt') return new Response(allowAll);
+    if(url===source.endpoint) return new Response(urlset([limited],[next]));
+    visits.push(url);
+    assert.equal(url,limited);
+    return new Response('',{status:429});
+  });
+  await db.sources.put(source);
+  try {
+    await assert.rejects(runSource(source.id,{generation:0}),{status:429});
+    const current=await db.sources.get(source.id);
+    assert.equal(current.errorStatus,429);
+    assert.equal(current.indexSeen?.[officialPosting(limited).id],undefined);
+    assert.deepEqual(visits,[limited]);
+  } finally {
+    await db.runtime.delete('pause:'+new URL(source.origin).hostname);
+  }
+});
 
 test('a sitemap scan keeps a readable posting and retries the next posting after a timeout',async t=>{
   const source=indexFor('Deere & Company');
