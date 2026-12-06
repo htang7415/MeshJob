@@ -260,9 +260,12 @@ export function linkMailAll(mail,apps,threads = [],category = '',senders = new M
 export function linkMail(mail,apps,threads = [],category = '',senders = new Map()) {
   return linkMailAll(mail,apps,threads,category,senders)[0] ?? null;
 }
+// A requisition the email itself names ("Job ID: 2999999", "Req 999", "Role Number: 200512345").
+// A bare "ID" counts only in parentheses after the title, as in Amazon's "(ID: 90000140)": a candidate ID is no requisition.
+const MAIL_REQUISITION = /(?:\b(?:req(?:uisition)?(?:\s*(?:id|number|no\.?))?|(?:job|role|position|posting)\s*(?:id|number|no\.?|#))|\(\s*id)\s*[:#]?\s*[a-z]{0,4}[-_]?\d[\w-]{2,}/i;
 // A receipt for a job MeshJob lists but no application tracks: the employer's own application system (Amazon, Google,
 // Apple) submits where the Side Panel cannot follow. The requisition, or the full title with the company, must name
-// exactly one listed job; a title inside another named one is that one (spec 7).
+// exactly one listed job; a title inside another named one is that one, and a receipt naming another requisition links none (spec 7).
 export function listedJob(mail,jobs,senders = new Map()) {
   const haystack = normalized(mail.subject+' '+withoutMailLinks(copyOf(mail))), words = domainWords(senderDomain(mail.from));
   const named = new Map();
@@ -275,6 +278,8 @@ export function listedJob(mail,jobs,senders = new Map()) {
     requisition:platformPosting(job.url)?.id || job.requisition || job.externalId,createdAt:job.firstSeenAt || job.postedAt || mail.at}));
   const found = mailCandidates(mail,listed,[],'',senders).filter(entry=>entry.byCompany && (entry.byReq || entry.byTitle));
   const byReq = found.filter(entry=>entry.byReq);
+  // A receipt that names a requisition no listed job has is for another posting with the same title.
+  if (!byReq.length && MAIL_REQUISITION.test(mail.subject+' '+withoutMailLinks(copyOf(mail)))) return null;
   const picked = (byReq.length ? byReq : found).filter((entry,_,list)=>!list.some(other=>{
     const mine = normalized(entry.app.title), theirs = normalized(other.app.title);
     return theirs!==mine && (' '+theirs+' ').includes(' '+mine+' ');

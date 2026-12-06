@@ -34,6 +34,9 @@ test('P1: Workday skill aliases match parenthetical labels and preserve ambiguit
   }
   assert.equal(pickWorkdaySkill(['Amazon Web Services (AWS)','Amazon S3 (AWS)'],'AWS'),0);
   assert.equal(pickWorkdaySkill(['Excel (Beginner)','Microsoft Excel (Advanced)'],'Excel'),-1);
+  assert.equal(pickWorkdaySkill(['Large Language Models (LLMs)','LLM (LLMs)'],'LLM'),1);
+  assert.equal(pickWorkdaySkill(['Testing (QA)','Testing (Unit)'],'Testing'),-1);
+  assert.equal(pickWorkdaySkill(['Spring (Framework)','Spring Boot'],'Spring'),0);
   assert.equal(pickWorkdaySkill(['Salesforce (Administration)','Salesforce (Development)'],'Salesforce (Development)'),1);
 });
 

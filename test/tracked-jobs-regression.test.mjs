@@ -471,3 +471,21 @@ You can complete it here when you're ready.`);
   assert.equal(application?.id,app?.id);
   assert.deepEqual([app.status,app.submission,app.appliedAt??null],['Preparing','needs_check',null]);
 });
+
+// Real-world risk (0.0.3 review): Amazon, Google and Apple post many requisitions under one title, so a receipt that
+// names another requisition must not mark the listed job Applied and hide it from Discover.
+test('Discover/Tracker | a receipt naming a different requisition does not track a same-title listed job',async()=>{
+  await amazonSetup();
+  await addMail(amazonReceipt.replace('(ID: 90000140)','(ID: 90000199)'));
+  await addMail(amazonReceipt.replace(' (ID: 90000140) position',' position (Job ID: 2999999)').replace('Hi Taylor','Hello Taylor'));
+  assert.equal(await appliedFor(neuronJob.id),undefined);
+  const googleUrl='https://www.google.com/about/careers/applications/jobs/results/123456789-software-engineer';
+  await db.jobs.add({id:'google-swe',company:'Google',title:'Software Engineer',url:googleUrl,urls:[googleUrl],active:true,official:true,
+    location:'Mountain View, CA, USA',firstSeenAt:'2026-12-04T10:00:00.000Z'});
+  await addMail(`From: Google Careers <no-reply@google.com>
+Date: Sat, 05 Dec 2026 22:20:28 +0000
+Subject: Thanks for applying to Google
+
+Thanks for applying to the Software Engineer role at Google, Req 999. We have received your application.`);
+  assert.equal(await appliedFor('google-swe'),undefined);
+});
