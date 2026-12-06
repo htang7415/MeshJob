@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.0.4
 
 - Read sources with HTTP validators unconditionally at least every six hours during normal checks so stale 304 responses cannot keep new postings hidden.
 - Keep scanning the employer directory as coverage grows, with up to 40 new sources per day.
