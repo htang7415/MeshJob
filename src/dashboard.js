@@ -530,7 +530,7 @@ function prioritySources(boards,config,leadHealth=[],leadScan) {
     if(current) currentSources.set(name,current);
     const best=current??checked[0]??sources.find(source=>source.id===preferred?.id&&source.enabled)??sources.find(source=>source.enabled)??sources[0];
     const awaitingSource=!preferred&&PRIORITY_CAREERS[name]&&(!best||[404,410].includes(best.errorStatus));
-    const supplemental=leadHealth.find(row=>row.id===leadHealthId(name));
+    const supplemental=manualOfficialPosting({company:name})?undefined:leadHealth.find(row=>row.id===leadHealthId(name));
     const leadCount=leadScan?.expiresAt>Date.now()?leadScan.counts?.[name]:0;
     const state=partial?'Monitoring recent listings':current?'Healthy':supplemental?.error?'Supplemental check failed':
       supplemental?.running?'Checking supplemental lists':supplemental?.result?.confirmed?'Supplemental lists':

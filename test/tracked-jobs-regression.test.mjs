@@ -413,6 +413,33 @@ async function amazonSetup() {
 }
 const appliedFor=async jobId=>db.applications.where('jobId').equals(jobId).first();
 
+test('Discover/Tracker | Apple receipts track unverified list leads by posting ID or full title',async t=>{
+  await db.open();
+  await Promise.all(db.tables.map(table=>table.clear()));
+  const fetch=t.mock.method(globalThis,'fetch',async()=>{throw new Error('Unexpected network access');});
+  const base={...wayfairLead,company:'Apple',location:'Cupertino, CA',listedAt:hoursAgo(3)};
+  const byId={...base,id:'apple-id',url:'https://jobs.apple.com/en-us/details/990000002'};
+  const twin={...base,id:'apple-twin',url:'https://jobs.apple.com/en-us/details/990000003'};
+  const byTitle={...base,id:'apple-title',title:'Engineering Lab Technician',url:'https://jobs.apple.com/en-us/details/990000004'};
+  const jobs=[byId,twin,byTitle];
+  await db.jobs.bulkAdd(jobs);
+  for(const [job,role] of [[byId,'Job ID: 990000002'],[byTitle,byTitle.title]]) {
+    assert.equal(visibility(job),'visible');
+    const {event}=await addMail(`From: Apple Careers <no-reply@apple.com>
+Date: Wed, 02 Dec 2026 22:20:28 +0000
+Subject: Thank you for applying to Apple
+
+We have received your application for ${role}.`);
+    const app=await appliedFor(job.id);
+    assert.equal(app?.status,'Applied');
+    assert.equal(event.applicationId,app.id);
+    const tracked=trackedJobs(jobs,await db.applications.toArray());
+    assert.equal(visibility(job,24,{tracked}),'hidden');
+    assert.equal(visibility(twin,24,{tracked}),'visible');
+  }
+  assert.equal(fetch.mock.callCount(),0);
+});
+
 test('Discover/Tracker | an employer receipt naming a listed job ID tracks it as applied beside a submitted application',async()=>{
   await amazonSetup();
   const {event,application}=await addMail(amazonReceipt);
