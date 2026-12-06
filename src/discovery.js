@@ -1,7 +1,7 @@
 import { widerLevel } from './preferences.js';
 import { db, guarded, isKeptJob, keptJob, keptJobIds, settings } from './db.js';
 import { backoffMs, checkMinutes, DISCOVERY_HOURS, earliest, experienceRequirement, openByMembers, transientError, exactDate, sameRecord, freshness, hash, levelOf, normalized, nowISO, SCREENING_VERSION, sponsorshipEvidence, titleMatch, uid, usPlace, usStatus, validDate } from './domain.js';
-import { collect, fetchPublic, jobDetails, verifyOfficialPosting } from './sources.js';
+import { collect, conditionalReadUntil, fetchPublic, jobDetails, verifyOfficialPosting } from './sources.js';
 import { findJob, platformJobIndex, platformPosting } from './tracker.js';
 import { canAnalyze } from './intelligence.js';
 import { hasListLead, isLeadList, unverifiedListJob } from './catalog.js';
@@ -28,12 +28,13 @@ export async function saveSnapshot(source, snapshot, generation, startedAt = now
     if (!current?.enabled || current.endpoint !== source.endpoint || (current.lastAttemptAt && current.lastAttemptAt > startedAt)) return null;
     const consecutiveChecks = Math.min(2,(current.error?0:current.consecutiveChecks??0)+Number(generation!=null));
     const recovered = {failures:0,failingSince:null,dormant:false,error:null,errorStatus:null,rateLimitedUntil:null,transient:false,consecutiveChecks,nextAt:Date.now()+intervalMs(current)};
-    const success = {...recovered,lastCompleteAt:checkAt,lastAttemptAt:startedAt,fullNext:false,fetched:!snapshot.unchanged};
+    const success = {...recovered,lastCompleteAt:checkAt,lastAttemptAt:startedAt,fetched:!snapshot.unchanged};
     // A partial first read (a Workday listing that shifted while paging) is kept as a baseline without closures;
     // the next check reads the board in full again, because only a complete read sets lastCompleteAt.
     if (snapshot.unchanged) {
       if (!current.lastCompleteAt) throw new Error('Received an unchanged response before an initial snapshot.');
-      await db.sources.update(source.id,success);
+      const deadline = conditionalReadUntil(current);
+      await db.sources.update(source.id,{...success,nextAt:Math.min(success.nextAt,deadline||Date.now())});
       return [];
     }
     const {preferences} = await settings();
@@ -165,7 +166,9 @@ export async function saveSnapshot(source, snapshot, generation, startedAt = now
         ...(snapshot.unsorted ? {unsortedAt:checkAt} : {})});
       return changed;
     }
-    await db.sources.update(source.id,{...success,etag:snapshot.etag,modified:snapshot.modified,
+    const lastFullAt = checkAt;
+    const nextAt = snapshot.etag || snapshot.modified ? Math.min(success.nextAt,conditionalReadUntil({lastFullAt})) : success.nextAt;
+    await db.sources.update(source.id,{...success,lastFullAt,nextAt,fullNext:false,etag:snapshot.etag,modified:snapshot.modified,
       count:snapshot.snapshot?.total ?? snapshot.items.length,windowSince:snapshot.since ?? null});
     return changed;
   });

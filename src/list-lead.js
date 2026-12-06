@@ -13,7 +13,7 @@ export const isLeadList = id => leadLists.has(id);
 export const hasListLead = job => (job.sourceIds??Object.keys(job.members??{})).some(isLeadList);
 export const unverifiedListJob = job => !job.official && hasListLead(job);
 
-export const SUPPLEMENTAL_EMPLOYERS=['IBM','Microsoft','Meta','Oracle','Uber','Apple','Bloomberg','Cursor','Google','Amazon','ByteDance',...LIST_LEAD_EMPLOYERS];
+export const SUPPLEMENTAL_EMPLOYERS=[...new Set(['IBM','Microsoft','Meta','Oracle','Uber','Apple','Bloomberg','Cursor','Google','Amazon','ByteDance',...LIST_LEAD_EMPLOYERS])];
 export const supplementalEmployer = company=>SUPPLEMENTAL_EMPLOYERS.find(name=>officialEmployerMatches({company:name},company));
 // Employers whose leads are trusted only on their known official hosts. A list-lead employer without known hosts is
 // resolved like any other employer: Claude finds and reads its official posting.

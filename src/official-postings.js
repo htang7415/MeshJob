@@ -91,6 +91,9 @@ export function officialPosting(value) {
 }
 
 const listLeadAliases={
+  Meta:/^meta(?: platforms(?: inc)?)?$/,
+  Bloomberg:/^bloomberg(?: l p| lp)?$/,
+  Cursor:/^(?:cursor|anysphere(?: inc)?)$/,
   Tesla:/^tesla(?: inc| motors)?$/,
   'Dell Technologies':/^dell(?: (?:technologies(?: inc)?|inc))?$/,
   'Goldman Sachs':/^(?:goldman sachs|the goldman sachs group)$/,
@@ -164,13 +167,10 @@ const aliases={
   IBM:/^(ibm(?: corporation)?|international business machines(?: corporation)?)$/,
   Microsoft:/^microsoft(?: corporation)?$/,
   Amazon:/^amazon(?: .+)?$|^audible(?: inc)?$/,
-  Meta:/^meta(?: platforms(?: inc)?)?$/,
   AMD:/^(amd|advanced micro devices(?: inc)?)$/,
   Oracle:/^oracle(?: corporation| america(?: inc)?)?$/,
   Uber:/^uber(?: technologies(?: inc)?)?$/,
-  Apple:/^apple(?: inc)?$/,
-  Bloomberg:/^bloomberg(?: l p| lp)?$/,
-  Cursor:/^(cursor|anysphere(?: inc)?)$/
+  Apple:/^apple(?: inc)?$/
 };
 export const officialEmployerMatches=(identity,company)=>aliases[identity.company]?.test(normalized(company))??false;
 

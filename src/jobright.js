@@ -51,10 +51,7 @@ export function jobrightRows(data, now = new Date()) {
 }
 
 // Lists and employer pages name one employer differently ("Wayfair" and "Wayfair LLC"): compare by the employer.
-const employerKey=name=>{
-  const label=normalized(name);
-  return label==='anysphere'?'cursor':normalized(listLeadEmployer(label)??label);
-};
+const employerKey=name=>normalized(listLeadEmployer(name)??name);
 export function jobrightMatchKey(job) {
   const company=employerKey(job.company);
   const title=normalized(job.title);

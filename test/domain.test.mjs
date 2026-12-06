@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULTS, experienceRequirement, freshness, localSlot, canonicalUrl, cleanWorkdayCompany, pageChromeText, siteCompany, preferenceDecision, sponsorshipEvidence, matchScore } from '../src/domain.js';
+import { DEFAULTS, experienceRequirement, freshness, localSlot, canonicalUrl, checkMinutes, cleanWorkdayCompany, pageChromeText, siteCompany, preferenceDecision, sponsorshipEvidence, matchScore } from '../src/domain.js';
 import { collect, detectSource, postingIdentity, smartApplicationKey } from '../src/sources.js';
 import { JOBRIGHT_LIST, jobrightMatchKey, jobrightRows } from '../src/jobright.js';
 import { publicUrl } from '../src/domain.js';
@@ -9,6 +9,21 @@ import { portableConfig } from '../src/portability.js';
 import { fakeAnswers, fakeProfile, greenhouseCompany, greenhouseQuestions, workableAuthorizationField } from './fixtures/ats-autofill.mjs';
 import { employerHistoryFields, nationwideRoles, nationwideScreening, nationwideSms, screeningEmployer, screeningLabels, verifiedScreeningLabels, veteranLabel, veteranOptions } from './fixtures/workday-screening.mjs';
 import { applicantTermsLabel, standardApplicationQuestions, unrelatedConsentLabels } from './fixtures/workday-application-questions.mjs';
+
+test('quiet bundled automatic boards have a two-hour floor unless hourly checks are cheap',()=>{
+  const now=Date.parse('2026-12-05T12:00:00Z');
+  const board={provider:'workday',interval:10,auto:true,matchedAt:'2026-11-12T00:00:00Z'};
+  for(const addedBy of ['Bundled discovery','Priority employers']) {
+    const source={...board,addedBy};
+    assert.equal(checkMinutes(source,now),120);
+    assert.equal(checkMinutes({...source,provider:'ashby'},now),60);
+    assert.equal(checkMinutes({...source,interval:180},now),180);
+    assert.equal(checkMinutes({...source,matchedAt:'2026-12-04T00:00:00Z'},now),30);
+    assert.equal(checkMinutes({...source,priority:true},now),30);
+    assert.equal(checkMinutes({...source,auto:false},now),360);
+  }
+  assert.equal(checkMinutes({...board,addedBy:'Directory'},now),360);
+});
 
 test('Workday employer names omit numeric codes and up to two entity suffixes',()=>{
   for(const [name,company] of [

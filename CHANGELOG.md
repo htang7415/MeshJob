@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Read sources with HTTP validators unconditionally at least every six hours during normal checks so stale 304 responses cannot keep new postings hidden.
+- Keep scanning the employer directory as coverage grows, with up to 40 new sources per day.
+- Show matching Meta, Bloomberg, and Cursor jobs from public lists as unverified leads.
+- Keep checking career indexes when an individual posting is unreadable, and resume Apple lead checks when its robots file redirects.
+- Check quiet bundled boards as often as every two hours and keep hourly checks for Greenhouse, Ashby, and Lever.
 - A confirmation email that names a different Job ID or requisition no longer marks a same-title Discover job Applied.
 - Workday skills: options with a kind-of-thing descriptor such as `PyTorch (Deep Learning Framework)` or `Pandas (Python Package)` match again, and `LLM` picks `LLM (LLMs)` over `Large Language Models (LLMs)`.
 - The fresh-build e2e test no longer fails when a live board posts a job with the fixture's title.
