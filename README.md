@@ -50,7 +50,7 @@ MeshJob stores your data in Chrome and has no MeshJob account, server or telemet
 
 ## More
 
-[Usage guide](docs/usage.md) · [Integrations](docs/integrations.md) · [Development](docs/development.md) · [MIT License](LICENSE)
+[Usage guide](docs/usage.md) · [Integrations](docs/integrations.md) · [License](LICENSE)
 
 ## About this repository
 

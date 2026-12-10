@@ -50,7 +50,7 @@ MeshJob 将数据保存在 Chrome 中，无需 MeshJob 账号，也没有 MeshJo
 
 ## 更多
 
-[使用说明](docs/usage.md)（英文） · [集成](docs/integrations.md)（英文） · [开发](docs/development.md)（英文） · [MIT 许可证](LICENSE)
+[使用说明](docs/usage.md)（英文） · [集成](docs/integrations.md)（英文） · [许可证](LICENSE)（英文）
 
 ## 关于本仓库
 
