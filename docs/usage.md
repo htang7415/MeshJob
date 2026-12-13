@@ -2,6 +2,8 @@
 
 ## Side Panel and sign-up forms
 
+The first time you open MeshJob it lists what it stores, reads and sends; choose **Agree and continue** to start.
+
 The toolbar icon and Alt+Shift+M open the Side Panel. Alt+Shift+F opens Dashboard. The icon shows a blue dot on application pages. The Side Panel follows the active tab and shows one of four views: your queue and new jobs on other pages, a job card on postings, the autofill view on forms, or a request for access. MeshJob can read Greenhouse, Ashby, Lever, Workday, SmartRecruiters and Workable pages from installation, so job pages and forms appear without an access step; on other sites choose **Allow on this site**. For employer sign-up forms, set an email and password in **Profile → Registration**. Choose **Fill email and password** in the Side Panel, then create the account yourself. Chrome Password Manager can save the credentials.
 
 ## Autofill and tracking
