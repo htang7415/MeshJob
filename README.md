@@ -6,9 +6,7 @@ A free, local-first Chrome extension for U.S. tech job search: find jobs early, 
 
 ## Install
 
-1. Download the ZIP from the [latest release](https://github.com/htang7415/MeshJob/releases/latest) and extract it to a folder you will keep.
-2. Open `chrome://extensions` (Chrome 120+) and turn on **Developer mode**.
-3. Click **Load unpacked** and choose the extracted folder.
+MeshJob is distributed only through the Chrome Web Store (Chrome 120+). The store listing is not live yet.
 
 ## Set up
 
@@ -24,24 +22,15 @@ Standard application statements stay unchecked by default. To enable automatic c
 2. On the application form, open the Side Panel and click **Autofill**. Fix anything under **Needs you**, review the form, and submit it yourself.
 3. Confirm **Submitted?** in the Side Panel. Follow progress in **Tracker**.
 
-## Update
+## Updates and data migration
 
-MeshJob's release numbering restarted at 0.0.1. The update checker on a 1.x install won't offer 0.0.1 as newer. Follow the steps below once to update by hand and keep your data.
+The Chrome Web Store updates MeshJob automatically.
 
-The MeshJob folder holds only program files. Your jobs, Tracker, profile and resumes are stored in Chrome’s own storage for MeshJob, inside your Chrome profile, not in this folder. Replacing the files in the folder keeps your data. Never click **Remove** on MeshJob: that deletes all its data.
-
-1. Back up first: **Settings → Data → Download backup ZIP**.
-2. Find the folder MeshJob runs from: in `chrome://extensions`, click **Details** on MeshJob and read **Loaded from**.
-3. Download the ZIP from the [latest release](https://github.com/htang7415/MeshJob/releases/latest) and extract it. This makes a new folder.
-4. Open the old folder from step 2 and delete everything inside it. Keep the folder itself.
-5. Copy everything inside the new folder into the old folder. `manifest.json` must sit directly in it.
-6. In `chrome://extensions`, click **Reload** on MeshJob. Your jobs, Tracker and profile are still there. If anything is missing, use **Settings → Data → Import backup ZIP**.
-
-**Settings → About → Check for updates** shows whether a new version exists.
+When moving from an older unpacked installation to the store installation, the extension ID may differ, so local data may not transfer automatically. Export **Settings → Data → Download backup ZIP** in the old copy (or **Profile → Local data** in earlier versions), then preview and import it with **Settings → Data → Import backup ZIP** in the store copy. Verify Tracker, Profile and documents before removing the old copy. Uninstalling deletes that copy’s local data, so back up first.
 
 ## Optional
 
-- **Claude:** add your own API key in **Settings → Claude → Set key** for matching, web search and answer suggestions. Anthropic bills you directly. [Details](docs/integrations.md#claude)
+- **Claude:** add your own API key in **Settings → Claude → Set key** for matching and answer suggestions. Anthropic bills you directly. [Details](docs/integrations.md#claude)
 - **Email:** **Settings → Email → Connect email** for read-only Gmail/Outlook tracking, or paste an email via **Tracker → More actions → Add email**. [Details](docs/integrations.md#email)
 
 ## Privacy
@@ -54,4 +43,4 @@ MeshJob stores your data in Chrome and has no MeshJob account, server or telemet
 
 ## About this repository
 
-This repository holds the documentation and packaged builds of MeshJob. The source code is private. Download builds from [Releases](https://github.com/htang7415/MeshJob/releases).
+This repository holds the documentation of MeshJob. Use GitHub for documentation, the privacy policy and [issues](https://github.com/htang7415/MeshJob/issues).

@@ -2,18 +2,18 @@
 
 ## Claude
 
-In **Settings → Claude**, set a personal API key and a monthly budget (default $10). **Match new jobs** scores the jobs Discover shows against your profile. Jobs with identical scoring inputs can share a result across locations. Changing filters does not invalidate cached scores. Changing relevant profile facts or the model can trigger rescoring. The best resume for each job is picked locally. **Daily web search** looks for employers hiring for your roles at your search times (10:00, 14:00, and 18:00 by default), each round focused on the next target title, with one extra round available for a manual search or new target titles. Edit the schedule under **Search times**. Scheduled rounds give your target companies priority and fill any remaining slots with default employers. Without target companies, the rounds split the default pool. MeshJob verifies supported postings through the employer’s source and can add new boards automatically. Leads outside supported readers stay hidden until Claude reads them. For ambiguous screening requirements, Claude can read relevant excerpts of the public job description. MeshJob checks the evidence against the description before applying a filter. In the Side Panel, **Suggest answers** maps remaining ordinary fields to Profile fields. Values stay local and are filled only after you select the suggestion. Requests use low effort and structured outputs where supported. Provider billing can differ from MeshJob's estimates. [Claude pricing](https://platform.claude.com/docs/en/about-claude/pricing)
+In **Settings → Claude**, set a personal API key and a monthly budget (default $10). **Match new jobs** scores the jobs Discover shows against your profile. Jobs with identical scoring inputs can share a result across locations. Changing filters does not invalidate cached scores. Changing relevant profile facts or the model can trigger rescoring. The best resume for each job is picked locally. User-added leads outside supported readers stay hidden until Claude reads them. For ambiguous screening requirements, Claude can read relevant excerpts of the public job description. MeshJob checks the evidence against the description before applying a filter. In the Side Panel, **Suggest answers** maps remaining ordinary fields to Profile fields. Values stay local and are filled only after you select the suggestion. Requests use low effort and structured outputs where supported. Provider billing can differ from MeshJob's estimates. [Claude pricing](https://platform.claude.com/docs/en/about-claude/pricing)
 
 ### What Claude receives
 
 When Claude is connected, the data sent to Anthropic depends on the feature.
 
-- **Search and title suggestions** send target titles, search preferences, and any query or employer leads used in that search. Reading an unsupported posting sends its URL.
+- **Title suggestions** send target titles. Reading an unsupported posting sends its URL.
 - **Matching and screening** send job description text or excerpts. Matching also sends relevant profile facts such as skills, education, and work history, and can include text extracted from the selected resume PDF. MeshJob keeps the PDF file itself local unless you select it for upload to an application.
 - **Suggest answers** sends ordinary field labels and types and the names of eligible Profile fields. The saved values are looked up locally.
 - **Email help** can send selected recruiting message subjects, sender details and text excerpts, and information about candidate Tracker matches, such as company, title, dates or requisition ID.
 
-Clear the key in **Settings → Claude** to turn off Claude requests. Turning off job matching or daily search controls that feature only.
+Clear the key in **Settings → Claude** to turn off Claude requests. Turning off job matching controls automatic scoring only.
 
 ## Email
 

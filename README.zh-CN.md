@@ -6,9 +6,7 @@
 
 ## 安装
 
-1. 从 [最新版本](https://github.com/htang7415/MeshJob/releases/latest) 下载 ZIP，解压到一个会长期保留的文件夹。
-2. 打开 `chrome://extensions`（Chrome 120 及以上），开启 **Developer mode**。
-3. 点 **Load unpacked**，选择解压后的文件夹。
+MeshJob 仅通过 Chrome Web Store 分发（Chrome 120 及以上）。商店页面尚未上线。
 
 ## 设置
 
@@ -24,20 +22,11 @@
 2. 进入申请表后打开侧边栏，点 **Autofill**。处理 **Needs you** 里的项目，检查表单，由你自己提交。
 3. 提交后在侧边栏确认 **Submitted?**，之后在 **Tracker** 跟踪进度。
 
-## 更新
+## 更新与数据迁移
 
-MeshJob 的版本号从 0.0.1 重新开始。1.x 版的更新检查不会提示升级到 0.0.1。请按下方步骤手动更新一次，原有数据会保留。
+Chrome Web Store 会自动更新 MeshJob。
 
-MeshJob 文件夹里只有程序文件。你的职位、Tracker、个人资料和简历都存在 Chrome 为 MeshJob 保留的存储里（在你的 Chrome 用户资料目录下），不在这个文件夹里。替换文件夹里的文件不会影响数据。不要点 MeshJob 的 **Remove**：那会删掉它的全部数据。
-
-1. 先备份：**Settings → Data → Download backup ZIP**。
-2. 找到 MeshJob 所在的文件夹：在 `chrome://extensions` 点 MeshJob 的 **Details**，看 **Loaded from** 显示的路径。
-3. 从 [最新版本](https://github.com/htang7415/MeshJob/releases/latest) 下载 ZIP 并解压，会得到一个新文件夹。
-4. 打开第 2 步的旧文件夹，删掉里面的所有文件，但保留这个文件夹本身。
-5. 把新文件夹里的所有文件复制到旧文件夹里。`manifest.json` 必须直接在这个文件夹里，不能再套一层文件夹。
-6. 在 `chrome://extensions` 的 MeshJob 卡片上点 **Reload**。职位、Tracker 和个人资料都还在。如果有缺失，用 **Settings → Data → Import backup ZIP** 恢复刚才的备份。
-
-可在 **Settings → About → Check for updates** 查看是否有新版本。
+从旧的未打包安装迁移到商店版时，扩展 ID 可能不同，本地数据不会自动迁移。先在旧版通过 **Settings → Data → Download backup ZIP** 备份（更早的版本在 **Profile → Local data**），再在商店版通过 **Settings → Data → Import backup ZIP** 导入并预览。确认 Tracker、Profile 和简历完整后，再移除旧版。不要在备份前卸载旧版：卸载会删除该扩展的本地数据。
 
 ## 可选功能
 
@@ -54,4 +43,4 @@ MeshJob 将数据保存在 Chrome 中，无需 MeshJob 账号，也没有 MeshJo
 
 ## 关于本仓库
 
-本仓库只包含 MeshJob 的文档和打包好的版本，源代码不公开。请从 [Releases](https://github.com/htang7415/MeshJob/releases) 下载。
+本仓库保存 MeshJob 文档。GitHub 用于文档、隐私政策和[问题反馈](https://github.com/htang7415/MeshJob/issues)。
