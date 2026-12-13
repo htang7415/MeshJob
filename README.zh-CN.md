@@ -16,6 +16,8 @@ MeshJob 仅通过 Chrome Web Store 分发（Chrome 120 及以上）。商店页�
 
 申请表里的标准声明默认不会自动确认。可在 **Profile → Answers** 开启 **Auto-confirm standard application attestations**。
 
+官方职位源新增 Positron（Rippling）、CGI（Njoyn）、FedEx 和 ElastixAI（Ashby）。Jobright 及四个 SimplifyJobs/SpeedyApply 列表已停用，手动添加的同一列表也不再运行。升级仅删除只来自这些列表、且没有用户操作记录的职位；已保存、已申请、已跟踪、手动修改、关联邮件或经官方确认的职位继续保留，可查看、导出和备份。恢复旧备份时执行同样的清理。其他自行添加的 GitHub 列表和 RSS 源仍受支持。
+
 ## 日常使用
 
 1. 在 **Discover** 浏览职位，打开官方招聘页面。
@@ -26,11 +28,11 @@ MeshJob 仅通过 Chrome Web Store 分发（Chrome 120 及以上）。商店页�
 
 Chrome Web Store 会自动更新 MeshJob。
 
-从旧的未打包安装迁移到商店版时，扩展 ID 可能不同，本地数据不会自动迁移。先在旧版通过 **Settings → Data → Download backup ZIP** 备份（更早的版本在 **Profile → Local data**），再在商店版通过 **Settings → Data → Import backup ZIP** 导入并预览。确认 Tracker、Profile 和简历完整后，再移除旧版。不要在备份前卸载旧版：卸载会删除该扩展的本地数据。
+从旧的未打包安装迁移到商店版时，扩展 ID 可能不同，本地数据不会自动迁移。先在旧版通过 **Settings → Data → Back up** 备份（更早的版本在 **Profile → Local data**），再在商店版通过 **Settings → Data → Restore** 选择 ZIP 后自动验证并恢复。确认 Tracker、Profile 和简历完整后，再移除旧版。不要在备份前卸载旧版：卸载会删除该扩展的本地数据。
 
 ## 可选功能
 
-- **Claude**：在 **Settings → Claude → Set key** 填入你自己的 API key，用于职位匹配、网络搜索和回答建议，费用由 Anthropic 直接向你收取。[详情](docs/integrations.md#claude)
+- **Claude**：在 **Settings → Claude → Set key** 填入你自己的 API key，用于职位匹配和回答建议，费用由 Anthropic 直接向你收取。[详情](docs/integrations.md#claude)
 - **邮件**：在 **Settings → Email → Connect email** 以只读方式连接 Gmail/Outlook，也可以通过 **Tracker → More actions → Add email** 粘贴邮件。[详情](docs/integrations.md#email)
 
 ## 隐私
@@ -39,8 +41,6 @@ MeshJob 将数据保存在 Chrome 中，无需 MeshJob 账号，也没有 MeshJo
 
 ## 更多
 
-[使用说明](docs/usage.md)（英文） · [集成](docs/integrations.md)（英文） · [许可证](LICENSE)（英文）
+[使用说明](docs/usage.md)（英文） · [集成](docs/integrations.md)（英文） · [许可证](LICENSE)
 
-## 关于本仓库
-
-本仓库保存 MeshJob 文档。GitHub 用于文档、隐私政策和[问题反馈](https://github.com/htang7415/MeshJob/issues)。
+本仓库保存 MeshJob 文档。GitHub 用于文档、[隐私政策](PRIVACY.md)和[问题反馈](https://github.com/htang7415/MeshJob/issues)。

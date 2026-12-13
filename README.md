@@ -16,6 +16,8 @@ MeshJob is distributed only through the Chrome Web Store (Chrome 120+). The stor
 
 Standard application statements stay unchecked by default. To enable automatic confirmation, turn on **Profile → Answers → Auto-confirm standard application attestations**.
 
+Official discovery includes Positron (Rippling), CGI (Njoyn), FedEx and ElastixAI (Ashby). Jobright and the four SimplifyJobs/SpeedyApply lists are retired, including manually added copies. Upgrades remove only list-only jobs with no user history; saved, applied, tracked, edited, email-linked and officially confirmed jobs remain readable and included in exports and backups. Older backups use the same cleanup. Other user-added GitHub lists and RSS feeds remain supported.
+
 ## Daily use
 
 1. Browse **Discover** and open a job's official posting.
@@ -26,7 +28,7 @@ Standard application statements stay unchecked by default. To enable automatic c
 
 The Chrome Web Store updates MeshJob automatically.
 
-When moving from an older unpacked installation to the store installation, the extension ID may differ, so local data may not transfer automatically. Export **Settings → Data → Download backup ZIP** in the old copy (or **Profile → Local data** in earlier versions), then preview and import it with **Settings → Data → Import backup ZIP** in the store copy. Verify Tracker, Profile and documents before removing the old copy. Uninstalling deletes that copy’s local data, so back up first.
+When moving from an older unpacked installation to the store installation, the extension ID may differ, so local data may not transfer automatically. Export **Settings → Data → Back up** in the old copy (or **Profile → Local data** in earlier versions), then restore it with **Settings → Data → Restore** in the store copy. Verify Tracker, Profile and documents before removing the old copy. Uninstalling deletes that copy’s local data, so back up first.
 
 ## Optional
 
@@ -41,6 +43,4 @@ MeshJob stores your data in Chrome and has no MeshJob account, server or telemet
 
 [Usage guide](docs/usage.md) · [Integrations](docs/integrations.md) · [License](LICENSE)
 
-## About this repository
-
-This repository holds the documentation of MeshJob. Use GitHub for documentation, the privacy policy and [issues](https://github.com/htang7415/MeshJob/issues).
+This repository holds the documentation of MeshJob. GitHub hosts documentation, the [privacy policy](PRIVACY.md) and [issues](https://github.com/htang7415/MeshJob/issues).
