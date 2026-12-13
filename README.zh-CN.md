@@ -16,8 +16,6 @@ MeshJob 仅通过 Chrome Web Store 分发（Chrome 120 及以上）。商店页�
 
 申请表里的标准声明默认不会自动确认。可在 **Profile → Answers** 开启 **Auto-confirm standard application attestations**。
 
-官方职位源新增 Positron（Rippling）、CGI（Njoyn）、FedEx 和 ElastixAI（Ashby）。Jobright 及四个 SimplifyJobs/SpeedyApply 列表已停用，手动添加的同一列表也不再运行。升级仅删除只来自这些列表、且没有用户操作记录的职位；已保存、已申请、已跟踪、手动修改、关联邮件或经官方确认的职位继续保留，可查看、导出和备份。恢复旧备份时执行同样的清理。其他自行添加的 GitHub 列表和 RSS 源仍受支持。
-
 ## 日常使用
 
 1. 在 **Discover** 浏览职位，打开官方招聘页面。

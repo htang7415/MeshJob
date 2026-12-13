@@ -16,8 +16,6 @@ MeshJob is distributed only through the Chrome Web Store (Chrome 120+). The stor
 
 Standard application statements stay unchecked by default. To enable automatic confirmation, turn on **Profile → Answers → Auto-confirm standard application attestations**.
 
-Official discovery includes Positron (Rippling), CGI (Njoyn), FedEx and ElastixAI (Ashby). Jobright and the four SimplifyJobs/SpeedyApply lists are retired, including manually added copies. Upgrades remove only list-only jobs with no user history; saved, applied, tracked, edited, email-linked and officially confirmed jobs remain readable and included in exports and backups. Older backups use the same cleanup. Other user-added GitHub lists and RSS feeds remain supported.
-
 ## Daily use
 
 1. Browse **Discover** and open a job's official posting.

@@ -35,7 +35,7 @@ Applications record the level, where you found the job (MeshJob, the referring s
 
 MeshJob focuses on U.S. tech roles, including software, AI and machine learning, data, research science, quant, infrastructure and security, IT, product and program management, UX, technical writing, solutions engineering, and hardware engineering.
 
-MeshJob bundles public employer boards across supported platforms, including Positron, CGI, FedEx and ElastixAI. The dashboard shows counts, not the bundled employer names. MeshJob asks once to **Allow job sites**, which lets it read public job pages without listing employers in its permissions.
+MeshJob bundles public employer boards across supported platforms, the Hacker News hiring thread and user-added GitHub lists or RSS feeds. The dashboard shows counts, not the bundled employer names. MeshJob asks once to **Allow job sites**, which lets it read public job pages without listing employers in its permissions.
 
 - **H-1B history**. When you require sponsorship and a posting does not say, an employer with USCIS H-1B petition approvals in the bundled two-fiscal-year dataset can show **Sponsored H-1B before** and rank first among equal scores. The job details show the approval count. The data ships with the extension (built by `scripts/build-h1b.mjs` from the USCIS H-1B Employer Data Hub). Past approvals do not guarantee sponsorship for a particular job. Employers can sponsor without a record in the bundled data.
 - **Official sources**. Public employer boards supply postings. Discover uses the local index for every query and filter change. Jobs across experience levels are collected independently of your display preferences. Discover requires U.S. location evidence, and jobs known to be outside the United States are skipped during collection.
@@ -44,8 +44,6 @@ MeshJob bundles public employer boards across supported platforms, including Pos
 - **Startups**. A public monthly hiring thread supplies a few hundred startups, most hiring through Ashby, Greenhouse or Lever.
 - **Employer directory**. MeshJob starts with bundled, known employer sources. The directory checks additional boards in bounded batches and starts monitoring those that list recent openings. Pausing in **Settings → Job search** stops automatic checks.
 - **Other platforms, read by Claude**. Claude can read a few eligible postings per run from sites without a MeshJob reader, including some Oracle, iCIMS, BambooHR, UltiPro, and employer careers pages. **Match new jobs** controls automatic scoring after the read. User-added leads on employers' own careers sites require verification before display.
-
-User-added GitHub lists and RSS feeds can supply company, title and location hints and additional leads. Verify the exact employer or authorized ATS tenant and requisition, then store one record under the employer's official identity. A listing date does not make an older role new. A verified closure remains closed when the same link appears again in a list. If the employer denies access, look for an authorized feed or partner with explicit rights to provide the link, posting date and open status. Promote an employer to regular board monitoring after validating a permitted, repeatable listing source and observing successful scheduled checks.
 
 Public Careers pages are supported when they expose readable JobPosting data. Ashby boards whose posting API is off are read from their public board page. Workday monitoring follows each site's robots.txt and stops if it disallows checks. A board that stays gone (404) for a day is checked weekly and stops counting as needing attention.
 
@@ -73,5 +71,3 @@ The Chrome Web Store updates MeshJob automatically. An older unpacked installati
 3. Restore other backups using **Advanced → Merge new records** if needed. Verify Tracker, Profile and documents before removing any old copy; uninstalling deletes that copy’s local data.
 
 Restored sources start disabled. Re-enable the sources you want and reconnect optional integrations in the new copy. [Chrome extension IDs](https://developer.chrome.com/docs/extensions/reference/manifest/key)
-
-Jobright and the four SimplifyJobs/SpeedyApply lists no longer run, even if added manually. Upgrade and older-backup restore delete only jobs known solely from those lists with no saved, applied, tracked, edited or email-linked history. Officially confirmed jobs and all user history stay readable, including old attribution and Jobright URLs in exports and backups. Historical list-only jobs are not backfilled.
