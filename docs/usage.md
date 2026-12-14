@@ -26,7 +26,7 @@ Workday's **Set screening answers** lets you save missing screening answers toge
 
 On Workday's **My Experience** step, MeshJob matches entries from the same school by degree and year, fills LinkedIn and website sections from their respective Profile links, and verifies the selected resume in upload areas that accept it. Skills use exact names or recognized equivalents.
 
-Applications record the level, where you found the job (the feed or referring site, or Company site), and the resume label and version. Replacing a PDF keeps the copy an application was sent with.
+Applications record the level, where you found the job (the referring site or Company site), and the resume label and version. Replacing a PDF keeps the copy an application was sent with.
 
 **Profile → Answers → Auto-confirm standard application attestations** is off for new profiles. When enabled, it covers standard I-9 proof-of-work-eligibility and post-government restrictions acknowledgements, future job consideration, answer accuracy, and standard applicant terms and privacy checkboxes. The toggle leaves marketing, newsletters, text messaging, and electronic signatures outside its scope. Workday agreements such as NDAs and arbitration require a matching saved answer.
 
@@ -45,7 +45,7 @@ MeshJob bundles public employer boards. If site access is needed, choose **Allow
 - **Employer directory**. MeshJob starts with bundled, known employer sources. The directory checks additional boards in bounded batches and starts monitoring those that list recent openings. Pausing in **Settings → Job search** stops automatic checks.
 - **Other platforms, read by Claude**. Claude can read a few eligible postings per run from sites without a MeshJob reader, including some BambooHR, UltiPro and employer careers pages. **Match new jobs** controls automatic scoring after the read. User-added leads on employers' own careers sites require verification before display.
 
-Supported user-added GitHub lists and RSS feeds can supply leads. Discover uses the verified employer posting when available.
+Discover reads public employer boards, careers pages and supported employer feeds.
 
 Public Careers pages are supported when they expose readable JobPosting data. Ashby boards whose posting API is off are read from their public board page. Workday monitoring follows each site's robots.txt and stops if it disallows checks. A board that stays gone (404) for a day is checked weekly and stops counting as needing attention.
 

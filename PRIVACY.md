@@ -1,6 +1,6 @@
 # MeshJob privacy policy
 
-Effective 2026-12-13.
+Effective 2026-12-14.
 
 MeshJob has no server, account, telemetry or advertising. On first open it shows a data disclosure and waits for **Agree and continue**; Claude and mail access each ask separately.
 
@@ -17,7 +17,7 @@ When you open the Side Panel or ask MeshJob to fill a form, it reads the job pag
 
 ## When MeshJob contacts other services
 
-- **Discovery and applications.** MeshJob reads public employer careers sites and applicant tracking systems, the Hacker News hiring thread, and user-added GitHub lists or RSS feeds. When you ask MeshJob to fill an application, it enters the selected profile details, answers and files on the intended job site. MeshJob stops at review and you decide whether to submit.
+- **Discovery and applications.** MeshJob reads public employer careers sites, employer job feeds and applicant tracking systems. When you ask MeshJob to fill an application, it enters the selected profile details, answers and files on the intended job site. MeshJob stops at review and you decide whether to submit.
 - **Claude.** With your consent and your own Anthropic API key, MeshJob sends requests directly to Anthropic. Depending on the feature, a request can include target titles and posting URLs, job descriptions, relevant profile facts and resume text, or application form labels, types and eligible profile field names. Email assistance can send selected recruiting subjects, sender details, text excerpts and information about possible Tracker matches. Answer suggestions use field names and types. Your saved form values are filled locally. The resume PDF itself is only uploaded to a job site when you select it for an application.
 - **Gmail and Outlook.** With your consent and your own OAuth client, MeshJob signs in through Google or Microsoft and uses the Gmail API or Microsoft Graph to identify the connected account and read mail received after connecting. Access is read-only. MeshJob classifies messages locally and stores limited tracking details such as the subject and a relevant excerpt. If you enable Claude, selected recruiting excerpts may be sent as described above. If you choose to revoke Gmail access when disconnecting, MeshJob calls Google’s token revocation endpoint.
 

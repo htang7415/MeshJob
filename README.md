@@ -18,7 +18,7 @@ Standard application statements stay unchecked by default. To enable automatic c
 
 ## Daily use
 
-1. Browse **Discover** and open a job's official posting.
+1. Browse jobs from public employer boards, careers sites and supported feeds in **Discover**, then open the official posting.
 2. On the application form, open the Side Panel and click **Autofill**. Fix anything under **Needs you**, review the form, and submit it yourself.
 3. Confirm **Submitted?** in the Side Panel. Follow progress in **Tracker**.
 
