@@ -6,11 +6,11 @@
 
 ## 安装
 
-MeshJob 仅通过 Chrome Web Store 分发（Chrome 120 及以上）。商店页面尚未上线。
+MeshJob 仅通过 Chrome Web Store 分发（Chrome 120 及以上）。商店页面尚未上线。GitHub 不提供发行包。
 
 ## 设置
 
-1. 固定 MeshJob 图标，点击后在侧边栏打开 **Dashboard**。
+1. 固定 MeshJob 图标，点击图标打开侧边栏。首次打开时，阅读简短的数据说明，选择 **Agree and continue**，然后打开 **Dashboard**。
 2. 在 **Discover → Preferences** 设置目标职位和筛选条件。
 3. 在 **Profile** 填写个人信息，在 **Documents** 上传简历 PDF，在 **Answers** 保存常用回答。
 
@@ -41,4 +41,4 @@ MeshJob 将数据保存在 Chrome 中，无需 MeshJob 账号，也没有 MeshJo
 
 [使用说明](docs/usage.md)（英文） · [集成](docs/integrations.md)（英文） · [许可证](LICENSE)
 
-本仓库保存 MeshJob 文档。GitHub 用于文档、[隐私政策](PRIVACY.md)和[问题反馈](https://github.com/htang7415/MeshJob/issues)。
+GitHub 用于公开文档、[隐私政策](PRIVACY.md)和[问题反馈](https://github.com/htang7415/MeshJob/issues)。

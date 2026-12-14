@@ -2,7 +2,7 @@
 
 ## Claude
 
-In **Settings → Claude**, set a personal API key and the monthly (default $10) and daily (default $2) spending limits. **Match new jobs** scores the jobs Discover shows against your profile. Jobs with identical scoring inputs can share a result across locations. Changing filters does not invalidate cached scores. Changing relevant profile facts or the model can trigger rescoring. The best resume for each job is picked locally. User-added leads outside supported readers stay hidden until Claude reads them. For ambiguous screening requirements, Claude can read relevant excerpts of the public job description. MeshJob checks the evidence against the description before applying a filter. In the Side Panel, **Suggest answers** maps remaining ordinary fields to Profile fields. Values stay local and are filled only after you select the suggestion. Requests use low effort and structured outputs where supported. Provider billing can differ from MeshJob's estimates. [Claude pricing](https://platform.claude.com/docs/en/about-claude/pricing)
+In **Settings → Claude**, choose **Set key**, enter your API key, and agree to the data disclosure. You can edit **Monthly limit (estimated) · USD** (default $10) and **Daily limit (estimated) · USD** (default $2). Both accept values from $0 to $10,000. **Match new jobs** scores the jobs Discover shows against your profile. Jobs with identical scoring inputs can share a result across locations. Changing filters does not invalidate cached scores. Changing relevant profile facts or the model can trigger rescoring. The best resume for each job is picked locally. User-added leads outside supported readers stay hidden until Claude reads them. For ambiguous screening requirements, Claude can read relevant excerpts of the public job description. MeshJob checks the evidence against the description before applying a filter. In the Side Panel, **Suggest answers** maps remaining ordinary fields to Profile fields. Values stay local. Select suggestions and choose **Fill selected** to apply them. Requests use low effort and structured outputs where supported. Provider billing can differ from MeshJob's estimates. [Claude pricing](https://platform.claude.com/docs/en/about-claude/pricing)
 
 ### What Claude receives
 
@@ -19,7 +19,7 @@ Clear the key in **Settings → Claude** to turn off Claude requests. Turning of
 
 Email access is read-only, and MeshJob reads only mail received after you connect. Each user supplies their own OAuth app, so there is no shared client or shared user limit. You can use an account different from the one signed in to Chrome.
 
-In **Settings → Email**, choose **Connect email** and pick your provider. The dialog shows provider-specific steps, direct links, and a copy button for the redirect URI. The URI depends on the extension ID of your installation. Use the URI displayed in the copy of MeshJob you are connecting.
+In **Settings → Email**, choose **Connect email**, then choose your provider under **Email type** and agree to the email disclosure. Follow the provider-specific setup steps in the dialog. Use the redirect URI displayed in this installation.
 
 ### Gmail
 
@@ -38,7 +38,7 @@ In **Settings → Email**, choose **Connect email** and pick your provider. The 
 
 For Yahoo, iCloud, and other IMAP mailboxes, forward recruiting mail to a connected Gmail or Outlook address or use **Tracker → More actions → Add email** to paste a message or select an `.eml` file.
 
-Email settings show the connected address, the last check, and any errors. MeshJob checks every five minutes while your job search is **Active**. Use **Check now** for an immediate check. To switch mailboxes, disconnect and connect again. [Chrome Identity](https://developer.chrome.com/docs/extensions/reference/api/identity#method-launchWebAuthFlow) · [Gmail scopes](https://developers.google.com/workspace/gmail/api/auth/scopes) · [Microsoft Graph Mail.Read](https://learn.microsoft.com/en-us/graph/permissions-reference#mailread)
+Email settings show the connected address, the last check, and any errors. MeshJob checks every five minutes while your job search is **Active**. When the connection is healthy, use **Check now** for an immediate check. If MeshJob shows an error, use **Reconnect**. To switch mailboxes, disconnect and connect again. [Chrome Identity](https://developer.chrome.com/docs/extensions/reference/api/identity#method-launchWebAuthFlow) · [Gmail scopes](https://developers.google.com/workspace/gmail/api/auth/scopes) · [Microsoft Graph Mail.Read](https://learn.microsoft.com/en-us/graph/permissions-reference#mailread)
 
 ### Mark routine confirmations as read
 

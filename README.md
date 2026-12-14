@@ -6,11 +6,11 @@ A free, local-first Chrome extension for U.S. tech job search: find jobs early, 
 
 ## Install
 
-MeshJob is distributed only through the Chrome Web Store (Chrome 120+). The store listing is not live yet.
+MeshJob is distributed only through the Chrome Web Store (Chrome 120+). The store listing is not live yet. MeshJob does not publish GitHub releases.
 
 ## Set up
 
-1. Pin MeshJob, click its icon, and open **Dashboard** from the Side Panel.
+1. Pin MeshJob and click its icon to open the Side Panel. On first open, read the short data disclosure and choose **Agree and continue**, then open **Dashboard**.
 2. In **Discover → Preferences**, set your target titles and filters.
 3. In **Profile**, fill in your details, upload a resume PDF under **Documents**, and add reusable answers under **Answers**.
 
@@ -41,4 +41,4 @@ MeshJob stores your data in Chrome and has no MeshJob account, server or telemet
 
 [Usage guide](docs/usage.md) · [Integrations](docs/integrations.md) · [License](LICENSE)
 
-This repository holds the documentation of MeshJob. GitHub hosts documentation, the [privacy policy](PRIVACY.md) and [issues](https://github.com/htang7415/MeshJob/issues).
+GitHub hosts the public documentation, the [privacy policy](PRIVACY.md) and [issues](https://github.com/htang7415/MeshJob/issues).

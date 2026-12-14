@@ -2,7 +2,7 @@
 
 Effective 2026-12-13.
 
-MeshJob has no server, account, telemetry or advertising.
+MeshJob has no server, account, telemetry or advertising. On first open it shows a data disclosure and waits for **Agree and continue**; Claude and mail access each ask separately.
 
 ## What MeshJob stores
 
