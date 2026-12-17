@@ -41,7 +41,6 @@ MeshJob bundles public employer boards. If site access is needed, choose **Allow
 - **Official sources**. Public employer boards supply postings. Discover uses the local index for every query and filter change. Jobs across experience levels are collected independently of your display preferences. Discover requires U.S. location evidence, and jobs known to be outside the United States are skipped during collection.
 - **Priority employers**. While Chrome is running and search is Active, MeshJob checks priority employers on their configured schedules. It verifies individual postings before adding them and uses the employer's application link.
 - **Official job import**. In **Discover → More actions → Import official job**, paste a supported employer’s individual job URL. The side panel can prefill this form when the job page is open. MeshJob verifies eligible U.S. postings directly on the employer's site and links to the official posting. If verification is unavailable, save the link manually in Tracker. Import works without email or an AI account.
-- **Startups**. A public monthly hiring thread supplies a few hundred startups, most hiring through Ashby, Greenhouse or Lever.
 - **Employer directory**. MeshJob starts with bundled, known employer sources. The directory checks additional boards in bounded batches and starts monitoring those that list recent openings. Pausing in **Settings → Job search** stops automatic checks.
 - **Other platforms, read by Claude**. Claude can read a few eligible postings per run from sites without a MeshJob reader, including some BambooHR, UltiPro and employer careers pages. **Match new jobs** controls automatic scoring after the read. User-added leads on employers' own careers sites require verification before display.
 
@@ -67,7 +66,7 @@ Use **Tracker → More actions → Export** for UTF-8 CSVs. Use **Import CSV** i
 The Chrome Web Store updates MeshJob automatically. An older unpacked installation may have a different extension ID and separate local data.
 
 1. Open each old copy that contains data and choose **Settings → Data → Back up** (or **Profile → Local data → Download backup ZIP** in earlier versions). Save each backup separately.
-2. Once the store listing is available, install MeshJob from the Chrome Web Store. In the store copy, choose **Settings → Data → Restore** and choose the backup whose profile and preferences you want to keep. Verification starts automatically; confirm the summary to restore.
+2. Install MeshJob from the [Chrome Web Store](https://chromewebstore.google.com/detail/meshjob/ejphpcocabofmdjhogoncfoamffeoloa). In the store copy, choose **Settings → Data → Restore** and choose the backup whose profile and preferences you want to keep. Verification starts automatically; confirm the summary to restore.
 3. Restore other backups using **Advanced → Merge new records** if needed. Verify Tracker, Profile and documents before removing any old copy; uninstalling deletes that copy’s local data.
 
 Restored sources start disabled. Re-enable the sources you want and reconnect optional integrations in the new copy. [Chrome extension IDs](https://developer.chrome.com/docs/extensions/reference/manifest/key)

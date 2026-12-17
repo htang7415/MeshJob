@@ -6,7 +6,7 @@ A free, local-first Chrome extension for U.S. tech job search: find jobs early, 
 
 ## Install
 
-MeshJob is distributed only through the Chrome Web Store (Chrome 120+). The store listing is not live yet. MeshJob does not publish GitHub releases.
+MeshJob is distributed only through the [Chrome Web Store](https://chromewebstore.google.com/detail/meshjob/ejphpcocabofmdjhogoncfoamffeoloa) (Chrome 120+). MeshJob does not publish GitHub releases.
 
 ## Set up
 

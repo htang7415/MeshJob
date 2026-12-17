@@ -6,7 +6,7 @@
 
 ## 安装
 
-MeshJob 仅通过 Chrome Web Store 分发（Chrome 120 及以上）。商店页面尚未上线。GitHub 不提供发行包。
+MeshJob 仅通过 [Chrome Web Store](https://chromewebstore.google.com/detail/meshjob/ejphpcocabofmdjhogoncfoamffeoloa) 分发（Chrome 120 及以上）。GitHub 不提供发行包。
 
 ## 设置
 
